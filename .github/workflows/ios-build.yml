@@ -26,41 +26,32 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Build iOS (Release, no codesign)
+      - name: Select Xcode version
+        run: sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer
+
+      - name: Build iOS (Release, codesign disabled for CI)
         run: flutter build ios --release --no-codesign
 
-      - name: Create IPA
-        env:
-          DEVELOPER_DIR: /Applications/Xcode_15.4.app/Contents/Developer
+      - name: Create unsigned App wrapper / ZIP (Alternative to IPA without certs)
         run: |
-          # Archive
-          xcodebuild -workspace ios/Runner.xcworkspace \
-            -scheme Runner \
-            -configuration Release \
-            -archivePath build/Runner.xcarchive \
-            -sdk iphoneos \
-            -quiet \
-            archive
+          cd build/ios/iphoneos
+          mkdir -p Payload
+          mv Runner.app Payload/
+          zip -r ../../caudy-comping-ios.zip Payload
+          cd ../../../
 
-          # Export
-          xcodebuild -exportArchive \
-            -archivePath build/Runner.xcarchive \
-            -exportPath build/ipa \
-            -exportOptionsPlist ios/ExportOptions.plist \
-            -quiet
-
-      - name: Upload IPA artifact
+      - name: Upload iOS App Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: caudy-comping-ipa
-          path: build/ipa/*.ipa
+          name: caudy-comping-ios
+          path: build/caudy-comping.zip
           retention-days: 30
 
       - name: Create Release (if tag)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v1
         with:
-          files: build/ipa/*.ipa
+          files: build/caudy-comping.zip
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
