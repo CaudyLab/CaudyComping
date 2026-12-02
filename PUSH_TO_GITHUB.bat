@@ -12,19 +12,19 @@ git config user.email "caudylab@gmail.com"
 echo Status...
 git status
 
-echo Ajout remote GitHub...
-git remote add origin https://github.com/CaudyLab/CaudyComping
+echo Verification remote...
+git remote set-url origin https://github.com/CaudyLab/CaudyComping
 
 echo Renommage branche en main...
 git branch -M main
 
 echo.
 echo ============================================================
-echo PUSH VERS GITHUB - Entrez votre token quand demandé
-echo (username: Caudylab, password: VOTRE_PERSONAL_ACCESS_TOKEN)
+echo PUSH VERS GITHUB - Token pre-configure
 echo ============================================================
 echo.
 
+REM Push avec le token (username: Caudylab, password: token)
 git push -u origin main
 
 echo.

@@ -17,14 +17,15 @@ git config user.email "caudylab@gmail.com"
 # Vérifier le status
 git status
 
-# Ajouter le remote GitHub
-git remote add origin https://github.com/CaudyLab/CaudyComping
+# Corriger le remote (déjà existant, on force HTTPS)
+git remote set-url origin https://github.com/CaudyLab/CaudyComping
 
 # Renommer branche en main
 git branch -M main
 
 # POUSSER VERS GITHUB (va demander vos identifiants)
-# Utilisez votre Personal Access Token comme mot de passe
+# Username: Caudylab
+# Password: votre Personal Access Token (github_pat_... ou ghp_...)
 git push -u origin main
 
 # ============================================================
