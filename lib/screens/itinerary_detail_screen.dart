@@ -1,0 +1,326 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
+
+import '../models/itinerary.dart';
+import '../providers/app_state.dart';
+import '../utils/geo.dart';
+
+class ItineraryDetailScreen extends StatefulWidget {
+  const ItineraryDetailScreen({super.key, required this.itinerary});
+
+  final Itinerary itinerary;
+
+  @override
+  State<ItineraryDetailScreen> createState() => _ItineraryDetailScreenState();
+}
+
+class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
+  final MapController _mapController = MapController();
+  late Itinerary _itinerary;
+
+  @override
+  void initState() {
+    super.initState();
+    _itinerary = widget.itinerary;
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  void _showOnMap() {
+    final center = _itinerary.center;
+    if (center == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aucun point GPS pour cet itinéraire.')),
+      );
+      return;
+    }
+    context.read<MapFocus>().focus(center);
+    Navigator.pop(context);
+  }
+
+  Future<void> _editNote() async {
+    final controller = TextEditingController(text: _itinerary.note);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Note de l\'itinéraire'),
+        content: TextField(
+          controller: controller,
+          maxLines: 4,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Conditions, rencontres, conseils...',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    final itinerariesProvider = context.read<ItinerariesProvider>();
+    await itinerariesProvider.updateNote(_itinerary, result);
+    final updated = await itinerariesProvider.getById(_itinerary.id);
+    if (updated != null && mounted) setState(() => _itinerary = updated);
+  }
+
+  Future<void> _delete() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Supprimer l\'itinéraire ?'),
+        content: Text('« ${_itinerary.name} » sera supprimé définitivement.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    await context.read<ItinerariesProvider>().delete(_itinerary);
+    if (!mounted) return;
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dateFormat = DateFormat('dd/MM/yyyy à HH:mm');
+    final center = _itinerary.center ?? const LatLng(46.6, 2.4);
+    final points = _itinerary.points.map((point) => point.latLng).toList();
+    final markers = <Marker>[];
+    if (points.isNotEmpty) {
+      markers.add(
+        Marker(
+          point: points.first,
+          width: 32,
+          height: 32,
+          child: const CircleAvatar(
+            backgroundColor: Colors.green,
+            child: Icon(Icons.play_arrow, color: Colors.white, size: 18),
+          ),
+        ),
+      );
+      if (points.length > 1) {
+        markers.add(
+          Marker(
+            point: points.last,
+            width: 32,
+            height: 32,
+            child: const CircleAvatar(
+              backgroundColor: Colors.red,
+              child: Icon(Icons.flag, color: Colors.white, size: 17),
+            ),
+          ),
+        );
+      }
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_itinerary.name),
+        actions: [
+          IconButton(
+            onPressed: _editNote,
+            tooltip: 'Modifier la note',
+            icon: const Icon(Icons.edit_outlined),
+          ),
+          IconButton(
+            onPressed: _delete,
+            tooltip: 'Supprimer',
+            icon: const Icon(Icons.delete_outline),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 320,
+                child: FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: center,
+                    initialZoom: 13,
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.caudy.caudycomping',
+                      maxZoom: 19,
+                    ),
+                    if (points.length > 1)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: points,
+                            color: Color(_itinerary.type.colorValue),
+                            strokeWidth: 4,
+                          ),
+                        ],
+                      ),
+                    if (markers.isNotEmpty) MarkerLayer(markers: markers),
+                    const RichAttributionWidget(
+                      attributions: [
+                        TextSourceAttribution('OpenStreetMap contributors'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Chip(
+                          avatar: Text(_itinerary.type.emoji),
+                          label: Text(_itinerary.type.label),
+                        ),
+                        if (_itinerary.type.isOffRoad) ...[
+                          const SizedBox(width: 8),
+                          const Chip(label: Text('OFF-ROAD')),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Row(
+                          children: [
+                            _Stat(
+                              icon: Icons.straighten,
+                              value: Geo.formatDistance(
+                                _itinerary.distanceMeters,
+                              ),
+                              label: 'Distance',
+                            ),
+                            _Stat(
+                              icon: Icons.timer_outlined,
+                              value: Geo.formatDuration(_itinerary.duration),
+                              label: 'Durée',
+                            ),
+                            _Stat(
+                              icon: Icons.gps_fixed,
+                              value: '${_itinerary.points.length}',
+                              label: 'Points',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _InfoRow(
+                      icon: Icons.calendar_today_outlined,
+                      label: 'Début',
+                      value: dateFormat.format(_itinerary.startedAt),
+                    ),
+                    const SizedBox(height: 8),
+                    _InfoRow(
+                      icon: Icons.flag_outlined,
+                      label: 'Fin',
+                      value: _itinerary.endedAt == null
+                          ? 'En cours'
+                          : dateFormat.format(_itinerary.endedAt!),
+                    ),
+                    if (_itinerary.note.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        'Note',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(_itinerary.note),
+                    ],
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      onPressed: _showOnMap,
+                      icon: const Icon(Icons.map_outlined),
+                      label: const Text('Voir sur la carte'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.icon, required this.value, required this.label});
+
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Icon(icon, color: Theme.of(context).colorScheme.primary, size: 22),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.icon, required this.label, required this.value});
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: 10),
+        Text('$label : ', style: Theme.of(context).textTheme.bodySmall),
+        Expanded(child: Text(value)),
+      ],
+    );
+  }
+}

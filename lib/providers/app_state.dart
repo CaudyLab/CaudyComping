@@ -1,0 +1,350 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:uuid/uuid.dart';
+
+import '../data/database.dart';
+import '../models/itinerary.dart';
+import '../models/spot.dart';
+import '../services/location_service.dart';
+import '../services/photo_service.dart';
+import '../utils/geo.dart';
+
+/// Demande à la carte de se centrer sur un lieu.
+class MapFocus extends ChangeNotifier {
+  LatLng? _target;
+  int _revision = 0;
+
+  LatLng? get target => _target;
+  int get revision => _revision;
+
+  void focus(LatLng point) {
+    _target = point;
+    _revision++;
+    notifyListeners();
+  }
+}
+
+class SpotsProvider extends ChangeNotifier {
+  SpotsProvider(this._db, this._photos);
+
+  final AppDatabase _db;
+  final PhotoService _photos;
+  final Uuid _uuid = const Uuid();
+
+  List<Spot> _spots = <Spot>[];
+  bool _loading = true;
+  String? _error;
+
+  List<Spot> get spots => _spots;
+  bool get loading => _loading;
+  String? get error => _error;
+
+  Future<void> load() async {
+    _loading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      _spots = await _db.getSpots();
+    } catch (e) {
+      _error = 'Impossible de charger les spots : $e';
+    }
+    _loading = false;
+    notifyListeners();
+  }
+
+  Future<Spot> addSpot({
+    required String name,
+    required SpotCategory category,
+    required String note,
+    required LatLng location,
+    List<String> photoFiles = const [],
+  }) async {
+    final now = DateTime.now();
+    final id = _uuid.v4();
+    final photos = photoFiles
+        .map(
+          (file) => SpotPhoto(
+            id: _uuid.v4(),
+            spotId: id,
+            fileName: file,
+            createdAt: now,
+          ),
+        )
+        .toList();
+
+    final spot = Spot(
+      id: id,
+      name: name,
+      category: category,
+      note: note,
+      latitude: location.latitude,
+      longitude: location.longitude,
+      isFavorite: false,
+      createdAt: now,
+      visitedAt: now,
+      photos: photos,
+    );
+    await _db.insertSpot(spot);
+    await _db.insertPhotos(photos);
+    await load();
+    return spot;
+  }
+
+  Future<void> toggleFavorite(Spot spot) async {
+    await _db.updateSpot(spot.copyWith(isFavorite: !spot.isFavorite));
+    await load();
+  }
+
+  Future<void> addPhotos(Spot spot, List<String> files) async {
+    if (files.isEmpty) return;
+    final now = DateTime.now();
+    final photos = files
+        .map(
+          (file) => SpotPhoto(
+            id: _uuid.v4(),
+            spotId: spot.id,
+            fileName: file,
+            createdAt: now,
+          ),
+        )
+        .toList();
+    await _db.insertPhotos(photos);
+    await load();
+  }
+
+  Future<void> deleteSpot(Spot spot) async {
+    await _db.deleteSpot(spot.id);
+    await _photos.deleteAll(spot.photos.map((photo) => photo.fileName));
+    await load();
+  }
+}
+
+class ItinerariesProvider extends ChangeNotifier {
+  ItinerariesProvider(this._db);
+
+  final AppDatabase _db;
+
+  List<Itinerary> _items = <Itinerary>[];
+  bool _loading = true;
+  String? _error;
+
+  List<Itinerary> get items => _items;
+  bool get loading => _loading;
+  String? get error => _error;
+
+  Future<void> load() async {
+    _loading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      _items = await _db.getItineraries();
+    } catch (e) {
+      _error = 'Impossible de charger les itinéraires : $e';
+    }
+    _loading = false;
+    notifyListeners();
+  }
+
+  Future<Itinerary?> getById(String id) => _db.getItinerary(id);
+
+  Future<void> delete(Itinerary itinerary) async {
+    await _db.deleteItinerary(itinerary.id);
+    await load();
+  }
+
+  Future<void> updateNote(Itinerary itinerary, String note) async {
+    final updated = Itinerary(
+      id: itinerary.id,
+      name: itinerary.name,
+      type: itinerary.type,
+      startedAt: itinerary.startedAt,
+      endedAt: itinerary.endedAt,
+      distanceMeters: itinerary.distanceMeters,
+      note: note,
+      points: itinerary.points,
+    );
+    await _db.updateItinerary(updated);
+    await load();
+  }
+}
+
+/// Suivi GPS en cours. Chaque démarrage crée un NOUVEL itinéraire en base.
+class TrackingProvider extends ChangeNotifier {
+  TrackingProvider(this._db, this._location, this._itineraries);
+
+  final AppDatabase _db;
+  final LocationService _location;
+  final ItinerariesProvider _itineraries;
+  final Uuid _uuid = const Uuid();
+
+  StreamSubscription<Position>? _subscription;
+  int _pointsSinceSave = 0;
+
+  bool isTracking = false;
+  String? currentId;
+  String currentName = '';
+  ItineraryType currentType = ItineraryType.randonnee;
+  DateTime? startedAt;
+  Position? lastPosition;
+  final List<TrackPoint> points = <TrackPoint>[];
+  double distanceMeters = 0;
+  String? error;
+
+  int get pointCount => points.length;
+
+  Duration get elapsed {
+    final start = startedAt;
+    if (start == null) return Duration.zero;
+    return DateTime.now().difference(start);
+  }
+
+  LatLng? get currentLatLng {
+    final position = lastPosition;
+    if (position == null) return null;
+    return LatLng(position.latitude, position.longitude);
+  }
+
+  Future<bool> start({
+    required String name,
+    required ItineraryType type,
+  }) async {
+    error = null;
+    notifyListeners();
+
+    final permission = await _location.ensurePermission();
+    if (!permission.granted) {
+      error = permission.message;
+      notifyListeners();
+      return false;
+    }
+
+    final position = await _location.currentPosition();
+    if (position == null) {
+      error = 'Position GPS indisponible. Réessayez dehors ou vérifiez le GPS.';
+      notifyListeners();
+      return false;
+    }
+
+    final now = DateTime.now();
+    final id = _uuid.v4();
+    final itinerary = Itinerary(
+      id: id,
+      name: name.trim().isEmpty ? 'Itinéraire ${now.day}/${now.month}' : name.trim(),
+      type: type,
+      startedAt: now,
+    );
+    await _db.insertItinerary(itinerary);
+
+    currentId = id;
+    currentName = itinerary.name;
+    currentType = type;
+    startedAt = now;
+    lastPosition = null;
+    points.clear();
+    distanceMeters = 0;
+    _pointsSinceSave = 0;
+    isTracking = true;
+
+    _addPosition(position);
+    _subscription = _location.positionStream().listen(
+          _addPosition,
+          onError: (Object error) {
+            this.error = 'Erreur GPS : $error';
+            notifyListeners();
+          },
+        );
+    notifyListeners();
+    return true;
+  }
+
+  void _addPosition(Position position) {
+    if (!isTracking) return;
+    final itineraryId = currentId;
+    if (itineraryId == null) return;
+
+    final previous = lastPosition;
+    if (previous != null) {
+      final delta = Geo.distanceMeters(
+        previous.latitude,
+        previous.longitude,
+        position.latitude,
+        position.longitude,
+      );
+      if (delta < 3) return;
+      distanceMeters += delta;
+    }
+
+    lastPosition = position;
+    final point = TrackPoint(
+      itineraryId: itineraryId,
+      latitude: position.latitude,
+      longitude: position.longitude,
+      accuracy: position.accuracy,
+      altitude: position.altitude,
+      speed: position.speed,
+      recordedAt: DateTime.now(),
+    );
+    points.add(point);
+    unawaited(_db.insertTrackPoint(point));
+
+    _pointsSinceSave++;
+    if (_pointsSinceSave >= 10) {
+      _pointsSinceSave = 0;
+      unawaited(_db.updateDistance(itineraryId, distanceMeters));
+    }
+    notifyListeners();
+  }
+
+  /// Arrête le suivi et enregistre définitivement le nouvel itinéraire.
+  Future<Itinerary?> stop() async {
+    await _subscription?.cancel();
+    _subscription = null;
+    if (!isTracking) return null;
+
+    isTracking = false;
+    final id = currentId;
+    if (id != null) {
+      await _db.finishItinerary(id, DateTime.now(), distanceMeters);
+    }
+    final itinerary = id == null ? null : await _db.getItinerary(id);
+    await _itineraries.load();
+
+    currentId = null;
+    currentName = '';
+    currentType = ItineraryType.randonnee;
+    startedAt = null;
+    lastPosition = null;
+    points.clear();
+    distanceMeters = 0;
+    notifyListeners();
+    return itinerary;
+  }
+
+  /// Supprime la session en cours (bouton « Annuler »).
+  Future<void> discard() async {
+    await _subscription?.cancel();
+    _subscription = null;
+    final id = currentId;
+    if (id != null) await _db.deleteItinerary(id);
+
+    isTracking = false;
+    currentId = null;
+    currentName = '';
+    currentType = ItineraryType.randonnee;
+    startedAt = null;
+    lastPosition = null;
+    points.clear();
+    distanceMeters = 0;
+    error = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+}
