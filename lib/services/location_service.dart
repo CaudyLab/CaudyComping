@@ -1,5 +1,4 @@
 import 'package:geolocator/geolocator.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 class PermissionResult {
   final bool granted;
@@ -8,36 +7,36 @@ class PermissionResult {
   const PermissionResult({required this.granted, required this.message});
 }
 
-/// Accès au GPS Android / iOS.
+/// Accès au GPS Android / iOS (permissions gérées par geolocator).
 class LocationService {
   Future<PermissionResult> ensurePermission() async {
-    final enabled = await Geolocator.isLocationServiceEnabled();
-    if (!enabled) {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
       return const PermissionResult(
         granted: false,
         message: 'Le GPS est désactivé. Activez-le dans les réglages du téléphone.',
       );
     }
 
-    var status = await Permission.locationWhenInUse.status;
-    if (status.isGranted) {
-      return const PermissionResult(granted: true, message: '');
-    }
-    if (status.isPermanentlyDenied) {
-      return const PermissionResult(
-        granted: false,
-        message: 'Autorisation GPS refusée. Ouvrez les réglages de l\'application pour l\'autoriser.',
-      );
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
     }
 
-    status = await Permission.locationWhenInUse.request();
-    if (status.isGranted) {
-      return const PermissionResult(granted: true, message: '');
+    if (permission == LocationPermission.deniedForever) {
+      return const PermissionResult(
+        granted: false,
+        message:
+            'Autorisation GPS refusée définitivement. Ouvrez les réglages de l\'application pour l\'autoriser.',
+      );
     }
-    return const PermissionResult(
-      granted: false,
-      message: 'Autorisation GPS nécessaire pour enregistrer un itinéraire.',
-    );
+    if (permission == LocationPermission.denied) {
+      return const PermissionResult(
+        granted: false,
+        message: 'Autorisation GPS nécessaire pour enregistrer un itinéraire.',
+      );
+    }
+    return const PermissionResult(granted: true, message: '');
   }
 
   Future<Position?> currentPosition() async {
@@ -63,5 +62,5 @@ class LocationService {
     );
   }
 
-  Future<void> openSettings() => openAppSettings();
+  Future<void> openSettings() => Geolocator.openAppSettings();
 }

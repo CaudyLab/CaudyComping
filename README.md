@@ -1,17 +1,67 @@
-# caudy_comping
+# Caudy Comping
 
-A new Flutter project.
+Application Flutter Android / iOS pour préparer et garder la trace de ses sorties
+en camping, bivouac et off-road. Tout fonctionne **hors-ligne** : les données
+restent sur le téléphone.
 
-## Getting Started
+## Fonctionnalités
 
-This project is a starting point for a Flutter application.
+- **Spots** : enregistrer un lieu (camping, bivouac, bon spot, point d'eau,
+  panorama, feu/repas, autre) avec nom, note et position GPS.
+- **Photos** : prendre une photo ou en importer plusieurs depuis la galerie
+  pour chaque spot.
+- **Itinéraires GPS** : démarrer/arrêter un suivi, chaque session crée un
+  **nouvel** itinéraire (aucun écrasement).
+- **Off-road** : type de circuit dédié (randonnée, off-road/4x4, route/moto,
+  vélo, autre).
+- **Carte OpenStreetMap** : spots, lieux visités et tracés des itinéraires.
+- **Favoris, recherche et filtres** par catégorie.
 
-A few resources to get you started if this is your first Flutter project:
+## Stack technique
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- Flutter 3.47 / Dart 3.13
+- `flutter_map` + OpenStreetMap (aucune clé API)
+- `geolocator` (GPS et permissions)
+- `sqflite` (base locale SQLite)
+- `image_picker` + stockage privé des photos
+- `provider` (état applicatif)
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Lancer le projet
+
+```powershell
+flutter pub get
+flutter run
+```
+
+## Construire l'IPA (depuis Windows)
+
+Le dépôt contient un workflow GitHub Actions qui compile un **IPA non signé**
+sur un runner macOS :
+
+```powershell
+gh workflow run ios-build.yml --ref main
+gh run list --workflow=ios-build.yml
+gh run watch <RUN_ID>
+gh run download <RUN_ID> -n caudy-comping-ios -D dist
+```
+
+Puis signer et installer l'IPA sur l'iPhone avec **MobAI** ou **Sideloadly**
+(Apple ID requis). L'IPA non signé ne s'installe pas directement.
+
+Pour un build signé en local avec `builder` :
+
+```powershell
+builder auth github
+builder init
+builder ios build
+builder mobai ping
+builder dev flutter --ipa "<chemin-absolu>\dist\caudy-comping-ios.ipa"
+```
+
+## Limites connues (MVP)
+
+- Le suivi GPS fonctionne lorsque l'application est ouverte. Un service
+  d'arrière-plan dédié pourra être ajouté ensuite (`flutter_background_service`
+  ou foreground service Android).
+- Les tuiles OpenStreetMap nécessitent une connexion réseau ; le cache
+  hors-ligne des cartes n'est pas encore activé.

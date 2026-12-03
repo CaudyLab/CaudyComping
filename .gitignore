@@ -46,3 +46,19 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Signature et secrets (ne jamais committer)
+*.p12
+*.key
+*.mobileprovision
+*.p8
+.env
+key.properties
+*.jks
+*.keystore
+
+# Artefacts de build / IPA téléchargés
+dist/
+*.ipa
+*.apk
+*.aab

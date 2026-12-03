@@ -1,17 +1,18 @@
 name: iOS Build
+
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-ipa:
-    name: Build iOS IPA
+    name: Build unsigned iOS IPA
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Checkout code
@@ -20,11 +21,14 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.13.7'
+          flutter-version: '3.47.9'
           channel: 'stable'
+          cache: true
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      - name: Flutter / Xcode versions
+        run: |
+          flutter --version
+          xcodebuild -version
 
       - name: Get dependencies
         run: flutter pub get
@@ -32,26 +36,29 @@ jobs:
       - name: Build iOS (Release, codesign disabled for CI)
         run: flutter build ios --release --no-codesign
 
-      - name: Create unsigned App wrapper / ZIP
+      - name: Package unsigned IPA
         run: |
+          set -euo pipefail
           cd build/ios/iphoneos
-          mkdir -p Payload
-          mv Runner.app Payload/
-          zip -r ../../caudy-comping-ios.zip Payload
-          cd ../../../
+          rm -rf Payload
+          mkdir Payload
+          mv Runner.app Payload/Runner.app
+          zip -qry ../../caudy-comping-ios.ipa Payload
+          cd ../..
+          ls -lh caudy-comping-ios.ipa
 
-      - name: Upload iOS App Artifact
+      - name: Upload iOS IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: caudy-comping-ios
-          path: build/caudy-comping.zip
+          path: build/caudy-comping-ios.ipa
           retention-days: 30
 
       - name: Create Release (if tag)
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
-          files: build/caudy-comping.zip
+          files: build/caudy-comping-ios.ipa
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
