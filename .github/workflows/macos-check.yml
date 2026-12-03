@@ -5,11 +5,15 @@ on:
 
 jobs:
   check:
-    runs-on: macos-14
-    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15, macos-26-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
     steps:
       - name: Runner info
         run: |
           sw_vers
           xcodebuild -version
-          echo "macOS runner OK"
+          echo "macOS runner OK on ${{ matrix.os }}"
