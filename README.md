@@ -6,6 +6,11 @@ restent sur le téléphone.
 
 ## Fonctionnalités
 
+- **Accueil** : page principale illustrée par la photo d'ouverture, avec accès
+  rapide aux spots, itinéraires, recettes et achats.
+- **Connexion locale** : profil protégé par mot de passe (haché SHA-256 salé),
+  aucun serveur ; possibilité de continuer sans compte et de réinitialiser le
+  profil si le mot de passe est oublié.
 - **Spots** : enregistrer un lieu (camping, bivouac, bon spot, point d'eau,
   panorama, feu/repas, autre) avec nom, note et position GPS.
 - **Photos** : prendre une photo ou en importer plusieurs depuis la galerie
@@ -14,6 +19,10 @@ restent sur le téléphone.
   **nouvel** itinéraire (aucun écrasement).
 - **Off-road** : type de circuit dédié (randonnée, off-road/4x4, route/moto,
   vélo, autre).
+- **Recettes camping** : recette avec photos, durée, nombre de personnes et
+  liste de produits nécessaires à cocher avant le départ.
+- **Accessoires camping** : liste de matériel à acheter, budget estimé,
+  catégories et liens vers les pages d'achat.
 - **Carte OpenStreetMap** : spots, lieux visités et tracés des itinéraires.
 - **Favoris, recherche et filtres** par catégorie.
 
@@ -22,8 +31,10 @@ restent sur le téléphone.
 - Flutter 3.47 / Dart 3.13
 - `flutter_map` + OpenStreetMap (aucune clé API)
 - `geolocator` (GPS et permissions)
-- `sqflite` (base locale SQLite)
+- `sqflite` (base locale SQLite, version 2)
 - `image_picker` + stockage privé des photos
+- `crypto` (condensat du mot de passe local)
+- `url_launcher` (liens d'achat des accessoires)
 - `provider` (état applicatif)
 
 ## Lancer le projet

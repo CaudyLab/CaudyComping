@@ -1,7 +1,9 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../models/accessory.dart';
 import '../models/itinerary.dart';
+import '../models/recipe.dart';
 import '../models/spot.dart';
 
 /// Base locale SQLite : tout reste sur l'appareil, aucun compte requis.
@@ -20,7 +22,7 @@ class AppDatabase {
     final path = p.join(directory, 'caudy_comping.db');
     final db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (database, version) async {
         await database.execute('''
           CREATE TABLE spots (
@@ -74,10 +76,79 @@ class AppDatabase {
         await database.execute(
           'CREATE INDEX idx_track_points_itinerary ON track_points(itineraryId, recordedAt)',
         );
+        await _createSecondaryTables(database);
+      },
+      onUpgrade: (database, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createSecondaryTables(database);
+        }
       },
     );
     _database = db;
     return db;
+  }
+
+  /// Tables ajoutées en v2 : recettes, accessoires et profil local.
+  static Future<void> _createSecondaryTables(Database database) async {
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS recipes (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        servings INTEGER NOT NULL DEFAULT 2,
+        durationMinutes INTEGER NOT NULL DEFAULT 0,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL
+      )
+    ''');
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS recipe_photos (
+        id TEXT PRIMARY KEY,
+        recipeId TEXT NOT NULL,
+        fileName TEXT NOT NULL,
+        createdAt INTEGER NOT NULL,
+        FOREIGN KEY (recipeId) REFERENCES recipes(id) ON DELETE CASCADE
+      )
+    ''');
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS recipe_products (
+        id TEXT PRIMARY KEY,
+        recipeId TEXT NOT NULL,
+        name TEXT NOT NULL,
+        quantity TEXT NOT NULL DEFAULT '',
+        isChecked INTEGER NOT NULL DEFAULT 0,
+        position INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY (recipeId) REFERENCES recipes(id) ON DELETE CASCADE
+      )
+    ''');
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS accessories (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'autre',
+        url TEXT NOT NULL DEFAULT '',
+        price REAL,
+        note TEXT NOT NULL DEFAULT '',
+        isPurchased INTEGER NOT NULL DEFAULT 0,
+        createdAt INTEGER NOT NULL
+      )
+    ''');
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS profile (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        passwordHash TEXT NOT NULL,
+        createdAt INTEGER NOT NULL
+      )
+    ''');
+    await database.execute(
+      'CREATE INDEX IF NOT EXISTS idx_recipe_photos_recipe ON recipe_photos(recipeId)',
+    );
+    await database.execute(
+      'CREATE INDEX IF NOT EXISTS idx_recipe_products_recipe ON recipe_products(recipeId, position)',
+    );
   }
 
   Future<void> close() async {
@@ -237,5 +308,219 @@ class AppDatabase {
   Future<void> insertTrackPoint(TrackPoint point) async {
     final db = await _db;
     await db.insert('track_points', point.toMap());
+  }
+
+  // ------------------------------------------------------------- Recettes
+
+  Future<List<Recipe>> getRecipes() async {
+    final db = await _db;
+    final recipeRows = await db.query('recipes', orderBy: 'createdAt DESC');
+    final photoRows = await db.query(
+      'recipe_photos',
+      orderBy: 'createdAt ASC',
+    );
+    final productRows = await db.query(
+      'recipe_products',
+      orderBy: 'position ASC',
+    );
+
+    final photosByRecipe = <String, List<RecipePhoto>>{};
+    for (final row in photoRows) {
+      final photo = RecipePhoto.fromMap(row);
+      photosByRecipe.putIfAbsent(photo.recipeId, () => []).add(photo);
+    }
+    final productsByRecipe = <String, List<RecipeProduct>>{};
+    for (final row in productRows) {
+      final product = RecipeProduct.fromMap(row);
+      productsByRecipe.putIfAbsent(product.recipeId, () => []).add(product);
+    }
+
+    return recipeRows
+        .map(
+          (row) => Recipe.fromMap(
+            row,
+            photos: photosByRecipe[row['id'] as String] ?? const [],
+            products: productsByRecipe[row['id'] as String] ?? const [],
+          ),
+        )
+        .toList();
+  }
+
+  Future<Recipe?> getRecipe(String id) async {
+    final db = await _db;
+    final rows = await db.query('recipes', where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) return null;
+    final photoRows = await db.query(
+      'recipe_photos',
+      where: 'recipeId = ?',
+      whereArgs: [id],
+      orderBy: 'createdAt ASC',
+    );
+    final productRows = await db.query(
+      'recipe_products',
+      where: 'recipeId = ?',
+      whereArgs: [id],
+      orderBy: 'position ASC',
+    );
+    return Recipe.fromMap(
+      rows.first,
+      photos: photoRows.map(RecipePhoto.fromMap).toList(),
+      products: productRows.map(RecipeProduct.fromMap).toList(),
+    );
+  }
+
+  Future<void> insertRecipe(Recipe recipe) async {
+    final db = await _db;
+    await db.insert(
+      'recipes',
+      recipe.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await insertRecipePhotos(recipe.photos);
+    await replaceRecipeProducts(recipe.id, recipe.products);
+  }
+
+  Future<void> updateRecipe(Recipe recipe) async {
+    final db = await _db;
+    final data = recipe.toMap()
+      ..remove('id');
+    await db.update('recipes', data, where: 'id = ?', whereArgs: [recipe.id]);
+  }
+
+  Future<void> insertRecipePhotos(List<RecipePhoto> photos) async {
+    if (photos.isEmpty) return;
+    final db = await _db;
+    final batch = db.batch();
+    for (final photo in photos) {
+      batch.insert(
+        'recipe_photos',
+        photo.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> replaceRecipePhotos(
+    String recipeId,
+    List<RecipePhoto> photos,
+  ) async {
+    final db = await _db;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'recipe_photos',
+        where: 'recipeId = ?',
+        whereArgs: [recipeId],
+      );
+      for (final photo in photos) {
+        await txn.insert(
+          'recipe_photos',
+          photo.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  Future<void> replaceRecipeProducts(
+    String recipeId,
+    List<RecipeProduct> products,
+  ) async {
+    final db = await _db;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'recipe_products',
+        where: 'recipeId = ?',
+        whereArgs: [recipeId],
+      );
+      for (final product in products) {
+        await txn.insert(
+          'recipe_products',
+          product.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  Future<void> setRecipeProductChecked(String id, bool checked) async {
+    final db = await _db;
+    await db.update(
+      'recipe_products',
+      {'isChecked': checked ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> deleteRecipe(String id) async {
+    final db = await _db;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'recipe_photos',
+        where: 'recipeId = ?',
+        whereArgs: [id],
+      );
+      await txn.delete(
+        'recipe_products',
+        where: 'recipeId = ?',
+        whereArgs: [id],
+      );
+      await txn.delete('recipes', where: 'id = ?', whereArgs: [id]);
+    });
+  }
+
+  // ---------------------------------------------------------- Accessoires
+
+  Future<List<Accessory>> getAccessories() async {
+    final db = await _db;
+    final rows = await db.query('accessories', orderBy: 'createdAt DESC');
+    return rows.map(Accessory.fromMap).toList();
+  }
+
+  Future<void> insertAccessory(Accessory accessory) async {
+    final db = await _db;
+    await db.insert(
+      'accessories',
+      accessory.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> updateAccessory(Accessory accessory) async {
+    final db = await _db;
+    await db.update(
+      'accessories',
+      accessory.toMap(),
+      where: 'id = ?',
+      whereArgs: [accessory.id],
+    );
+  }
+
+  Future<void> deleteAccessory(String id) async {
+    final db = await _db;
+    await db.delete('accessories', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // --------------------------------------------------------------- Profil
+
+  Future<Map<String, Object?>?> getProfileRow() async {
+    final db = await _db;
+    final rows = await db.query('profile', limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> saveProfileRow(Map<String, Object?> values) async {
+    final db = await _db;
+    await db.insert(
+      'profile',
+      values,
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteProfileRow() async {
+    final db = await _db;
+    await db.delete('profile');
   }
 }

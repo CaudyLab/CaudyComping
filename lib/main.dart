@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'data/database.dart';
+import 'providers/accessories_provider.dart';
 import 'providers/app_state.dart';
-import 'screens/home_screen.dart';
+import 'providers/auth_provider.dart';
+import 'providers/recipes_provider.dart';
+import 'screens/splash_screen.dart';
 import 'services/location_service.dart';
 import 'services/photo_service.dart';
 
@@ -22,6 +25,9 @@ class CaudyApp extends StatelessWidget {
         Provider<AppDatabase>.value(value: AppDatabase.instance),
         Provider<PhotoService>(create: (_) => PhotoService()),
         Provider<LocationService>(create: (_) => LocationService()),
+        ChangeNotifierProvider<AuthProvider>(
+          create: (context) => AuthProvider(context.read<AppDatabase>())..load(),
+        ),
         ChangeNotifierProvider<SpotsProvider>(
           create: (context) => SpotsProvider(
             context.read<AppDatabase>(),
@@ -31,6 +37,16 @@ class CaudyApp extends StatelessWidget {
         ChangeNotifierProvider<ItinerariesProvider>(
           create: (context) =>
               ItinerariesProvider(context.read<AppDatabase>())..load(),
+        ),
+        ChangeNotifierProvider<RecipesProvider>(
+          create: (context) => RecipesProvider(
+            context.read<AppDatabase>(),
+            context.read<PhotoService>(),
+          )..load(),
+        ),
+        ChangeNotifierProvider<AccessoriesProvider>(
+          create: (context) =>
+              AccessoriesProvider(context.read<AppDatabase>())..load(),
         ),
         ChangeNotifierProvider<TrackingProvider>(
           create: (context) => TrackingProvider(
@@ -50,6 +66,7 @@ class CaudyApp extends StatelessWidget {
             seedColor: const Color(0xFF2E7D32),
             brightness: Brightness.light,
           ),
+          scaffoldBackgroundColor: const Color(0xFFF7F3EC),
           appBarTheme: const AppBarTheme(centerTitle: true, elevation: 0),
           inputDecorationTheme: const InputDecorationTheme(
             border: OutlineInputBorder(),
@@ -61,7 +78,7 @@ class CaudyApp extends StatelessWidget {
             ),
           ),
         ),
-        home: const HomeScreen(),
+        home: const SplashScreen(),
       ),
     );
   }
