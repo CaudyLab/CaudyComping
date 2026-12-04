@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../models/itinerary.dart';
 import '../providers/app_state.dart';
 import '../utils/geo.dart';
+import '../utils/map_tiles.dart';
 
 class ItineraryDetailScreen extends StatefulWidget {
   const ItineraryDetailScreen({super.key, required this.itinerary});
@@ -20,6 +21,7 @@ class ItineraryDetailScreen extends StatefulWidget {
 class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   final MapController _mapController = MapController();
   late Itinerary _itinerary;
+  MapStyle _style = MapStyle.plan;
 
   @override
   void initState() {
@@ -159,34 +161,38 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             children: [
               SizedBox(
                 height: 320,
-                child: FlutterMap(
-                  mapController: _mapController,
-                  options: MapOptions(
-                    initialCenter: center,
-                    initialZoom: 13,
-                  ),
+                child: Stack(
                   children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.caudy.caudycomping',
-                      maxZoom: 19,
-                    ),
-                    if (points.length > 1)
-                      PolylineLayer(
-                        polylines: [
-                          Polyline(
-                            points: points,
-                            color: Color(_itinerary.type.colorValue),
-                            strokeWidth: 4,
-                          ),
-                        ],
+                    FlutterMap(
+                      mapController: _mapController,
+                      options: MapOptions(
+                        initialCenter: center,
+                        initialZoom: 13,
                       ),
-                    if (markers.isNotEmpty) MarkerLayer(markers: markers),
-                    const RichAttributionWidget(
-                      attributions: [
-                        TextSourceAttribution('OpenStreetMap contributors'),
+                      children: [
+                        BaseTileLayer(style: _style),
+                        if (points.length > 1)
+                          PolylineLayer(
+                            polylines: [
+                              Polyline(
+                                points: points,
+                                color: Color(_itinerary.type.colorValue),
+                                strokeWidth: 4,
+                              ),
+                            ],
+                          ),
+                        if (markers.isNotEmpty)
+                          MarkerLayer(markers: markers),
+                        MapAttribution(style: _style),
                       ],
+                    ),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: MapStyleButton(
+                        style: _style,
+                        onChanged: (style) => setState(() => _style = style),
+                      ),
                     ),
                   ],
                 ),

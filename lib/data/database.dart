@@ -310,6 +310,16 @@ class AppDatabase {
     await db.insert('track_points', point.toMap());
   }
 
+  Future<void> insertTrackPoints(List<TrackPoint> points) async {
+    if (points.isEmpty) return;
+    final db = await _db;
+    final batch = db.batch();
+    for (final point in points) {
+      batch.insert('track_points', point.toMap());
+    }
+    await batch.commit(noResult: true);
+  }
+
   // ------------------------------------------------------------- Recettes
 
   Future<List<Recipe>> getRecipes() async {

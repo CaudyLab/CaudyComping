@@ -17,20 +17,26 @@ restent sur le téléphone.
   pour chaque spot.
 - **Itinéraires GPS** : démarrer/arrêter un suivi, chaque session crée un
   **nouvel** itinéraire (aucun écrasement).
+- **Planification de trajet** : placer des étapes sur la carte et laisser le
+  tracé suivre le réseau selon le mode choisi (piéton, vélo, routier) ; l'off-road
+  et le mode libre relient les étapes en ligne directe. Distance et durée
+  estimée sont calculées automatiquement.
 - **Off-road** : type de circuit dédié (randonnée, off-road/4x4, route/moto,
   vélo, autre).
 - **Recettes camping** : recette avec photos, durée, nombre de personnes et
   liste de produits nécessaires à cocher avant le départ.
 - **Accessoires camping** : liste de matériel à acheter, budget estimé,
   catégories et liens vers les pages d'achat.
-- **Carte OpenStreetMap** : spots, lieux visités et tracés des itinéraires.
+- **Carte plan / satellite** : spots, lieux visités et tracés des itinéraires,
+  avec fond OpenStreetMap ou imagerie satellite Esri.
 - **Favoris, recherche et filtres** par catégorie.
 
 ## Stack technique
 
 - Flutter 3.47 / Dart 3.13
-- `flutter_map` + OpenStreetMap (aucune clé API)
+- `flutter_map` + OpenStreetMap / Esri World Imagery (aucune clé API)
 - `geolocator` (GPS et permissions)
+- Routage OSRM public FOSSGIS pour les modes piéton, vélo et routier
 - `sqflite` (base locale SQLite, version 2)
 - `image_picker` + stockage privé des photos
 - `crypto` (condensat du mot de passe local)
@@ -74,5 +80,7 @@ builder dev flutter --ipa "<chemin-absolu>\dist\caudy-comping-ios.ipa"
 - Le suivi GPS fonctionne lorsque l'application est ouverte. Un service
   d'arrière-plan dédié pourra être ajouté ensuite (`flutter_background_service`
   ou foreground service Android).
-- Les tuiles OpenStreetMap nécessitent une connexion réseau ; le cache
-  hors-ligne des cartes n'est pas encore activé.
+- Les tuiles OpenStreetMap, la vue satellite et le calcul d'itinéraire
+  nécessitent une connexion réseau ; le cache hors-ligne des cartes n'est pas
+  encore activé. Si le routage échoue, les étapes sont reliées en ligne directe
+  pour rester utilisables.

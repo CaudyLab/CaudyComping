@@ -2,19 +2,42 @@ import 'package:latlong2/latlong.dart';
 
 /// Type d'itinéraire suivi.
 enum ItineraryType {
-  randonnee('Randonnée', '🥾', 0xFF2E7D32),
-  offroad('Off-road / 4x4', '🚙', 0xFFE65100),
-  route('Route / moto', '🏍️', 0xFF1565C0),
-  velo('Vélo', '🚵', 0xFF6A1B9A),
-  autre('Autre', '🧭', 0xFF455A64);
+  randonnee('Randonnée', '🥾', 0xFF2E7D32, 4.5),
+  offroad('Off-road / 4x4', '🚙', 0xFFE65100, 25),
+  route('Route / moto', '🏍️', 0xFF1565C0, 70),
+  velo('Vélo', '🚵', 0xFF6A1B9A, 15),
+  autre('Autre', '🧭', 0xFF455A64, 5);
 
-  const ItineraryType(this.label, this.emoji, this.colorValue);
+  const ItineraryType(
+    this.label,
+    this.emoji,
+    this.colorValue,
+    this.estimatedSpeedKmh,
+  );
 
   final String label;
   final String emoji;
   final int colorValue;
 
+  /// Vitesse moyenne indicative, utilisée pour estimer la durée d'un trajet.
+  final double estimatedSpeedKmh;
+
   bool get isOffRoad => this == ItineraryType.offroad;
+
+  /// Les modes actifs suivent le réseau via un moteur de routage.
+  /// L'off-road et le mode libre relient les étapes en ligne directe.
+  bool get usesRouting =>
+      this == ItineraryType.randonnee ||
+      this == ItineraryType.velo ||
+      this == ItineraryType.route;
+
+  String get routingLabel => switch (this) {
+        ItineraryType.randonnee => 'Routage piéton',
+        ItineraryType.velo => 'Routage cyclable',
+        ItineraryType.route => 'Routage routier',
+        ItineraryType.offroad => 'Tracé libre hors route',
+        ItineraryType.autre => 'Tracé libre',
+      };
 
   static ItineraryType fromName(String? name) {
     for (final type in ItineraryType.values) {

@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 import '../providers/app_state.dart';
 import '../services/location_service.dart';
 import '../utils/geo.dart';
+import '../utils/map_tiles.dart';
 import 'add_spot_screen.dart';
+import 'plan_itinerary_screen.dart';
 import 'spot_detail_screen.dart';
 
 class MapScreen extends StatefulWidget {
@@ -24,6 +26,7 @@ class _MapScreenState extends State<MapScreen> {
   bool _showSpots = true;
   bool _showItineraries = true;
   bool _showVisited = true;
+  MapStyle _style = MapStyle.plan;
 
   @override
   void initState() {
@@ -192,18 +195,10 @@ class _MapScreenState extends State<MapScreen> {
             onTap: (_, point) => _onMapTap(point),
           ),
           children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.caudy.caudycomping',
-              maxZoom: 19,
-            ),
+            BaseTileLayer(style: _style),
             if (polylines.isNotEmpty) PolylineLayer(polylines: polylines),
             if (markers.isNotEmpty) MarkerLayer(markers: markers),
-            const RichAttributionWidget(
-              attributions: [
-                TextSourceAttribution('OpenStreetMap contributors'),
-              ],
-            ),
+            MapAttribution(style: _style),
           ],
         ),
         Positioned(
@@ -231,16 +226,48 @@ class _MapScreenState extends State<MapScreen> {
                 showCheckmark: false,
                 onSelected: (value) => setState(() => _showItineraries = value),
               ),
+              FilterChip(
+                avatar: Icon(
+                  Icons.satellite_alt_outlined,
+                  size: 18,
+                  color: _style == MapStyle.satellite
+                      ? Theme.of(context).colorScheme.primary
+                      : null,
+                ),
+                label: const Text('Satellite'),
+                selected: _style == MapStyle.satellite,
+                showCheckmark: false,
+                onSelected: (value) => setState(
+                  () => _style = value ? MapStyle.satellite : MapStyle.plan,
+                ),
+              ),
             ],
           ),
         ),
         Positioned(
           right: 14,
           bottom: 28,
-          child: FloatingActionButton(
-            heroTag: 'my_location',
-            onPressed: () => _locateMe(),
-            child: const Icon(Icons.my_location),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FloatingActionButton.small(
+                heroTag: 'plan_itinerary',
+                tooltip: 'Planifier un trajet',
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PlanItineraryScreen(),
+                  ),
+                ),
+                child: const Icon(Icons.alt_route),
+              ),
+              const SizedBox(height: 10),
+              FloatingActionButton(
+                heroTag: 'my_location',
+                onPressed: () => _locateMe(),
+                child: const Icon(Icons.my_location),
+              ),
+            ],
           ),
         ),
         Positioned(

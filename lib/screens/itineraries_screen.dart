@@ -6,6 +6,7 @@ import '../models/itinerary.dart';
 import '../providers/app_state.dart';
 import '../utils/geo.dart';
 import 'itinerary_detail_screen.dart';
+import 'plan_itinerary_screen.dart';
 import 'tracking_screen.dart';
 
 class ItinerariesScreen extends StatelessWidget {
@@ -15,6 +16,48 @@ class ItinerariesScreen extends StatelessWidget {
     Navigator.push<void>(
       context,
       MaterialPageRoute<void>(builder: (_) => const TrackingScreen()),
+    );
+  }
+
+  void _openCreateMenu(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.alt_route)),
+              title: const Text('Planifier un trajet'),
+              subtitle: const Text(
+                'Placer des étapes sur la carte, tracé selon le mode de transport.',
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                Navigator.push<void>(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PlanItineraryScreen(),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.gps_fixed)),
+              title: const Text('Démarrer le suivi GPS'),
+              subtitle: const Text(
+                'Enregistrer votre trajet en temps réel sur le terrain.',
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _startTracking(context);
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
     );
   }
 
@@ -57,7 +100,7 @@ class ItinerariesScreen extends StatelessWidget {
           : provider.error != null
               ? Center(child: Text(provider.error!))
               : items.isEmpty
-                  ? _EmptyState(onStart: () => _startTracking(context))
+                  ? _EmptyState(onStart: () => _openCreateMenu(context))
                   : RefreshIndicator(
                       onRefresh: provider.load,
                       child: ListView.separated(
@@ -120,8 +163,9 @@ class ItinerariesScreen extends StatelessWidget {
                     ),
       floatingActionButton: FloatingActionButton(
         heroTag: 'start_tracking',
-        onPressed: () => _startTracking(context),
-        child: const Icon(Icons.play_arrow),
+        tooltip: 'Nouvel itinéraire',
+        onPressed: () => _openCreateMenu(context),
+        child: const Icon(Icons.add),
       ),
     );
   }
@@ -152,14 +196,14 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Lancez le suivi GPS pour enregistrer votre randonnée ou votre circuit off-road.',
+              'Planifiez votre trajet sur la carte ou lancez le suivi GPS pour enregistrer votre randonnée ou votre circuit off-road.',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: onStart,
-              icon: const Icon(Icons.gps_fixed),
-              label: const Text('Démarrer un suivi'),
+              icon: const Icon(Icons.add_road),
+              label: const Text('Créer un itinéraire'),
             ),
           ],
         ),

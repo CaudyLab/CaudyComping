@@ -126,6 +126,7 @@ class ItinerariesProvider extends ChangeNotifier {
   ItinerariesProvider(this._db);
 
   final AppDatabase _db;
+  final Uuid _uuid = const Uuid();
 
   List<Itinerary> _items = <Itinerary>[];
   bool _loading = true;
@@ -149,6 +150,66 @@ class ItinerariesProvider extends ChangeNotifier {
   }
 
   Future<Itinerary?> getById(String id) => _db.getItinerary(id);
+
+  /// Enregistre un itinéraire planifié sur la carte (étapes + tracé calculé).
+  Future<Itinerary> createPlanned({
+    required String name,
+    required ItineraryType type,
+    required List<LatLng> points,
+    String note = '',
+  }) async {
+    final now = DateTime.now();
+    final id = _uuid.v4();
+    var distance = 0.0;
+    for (var i = 1; i < points.length; i++) {
+      distance += Geo.distanceMeters(
+        points[i - 1].latitude,
+        points[i - 1].longitude,
+        points[i].latitude,
+        points[i].longitude,
+      );
+    }
+
+    final trackPoints = <TrackPoint>[];
+    for (var i = 0; i < points.length; i++) {
+      final point = points[i];
+      trackPoints.add(
+        TrackPoint(
+          itineraryId: id,
+          latitude: point.latitude,
+          longitude: point.longitude,
+          accuracy: 0,
+          altitude: 0,
+          speed: 0,
+          // Horodatage croissant pour conserver l'ordre des étapes en base.
+          recordedAt: now.add(Duration(milliseconds: i)),
+        ),
+      );
+    }
+
+    final speedMetersPerSecond = type.estimatedSpeedKmh * 1000 / 3600;
+    final estimatedDuration = speedMetersPerSecond <= 0
+        ? Duration.zero
+        : Duration(seconds: (distance / speedMetersPerSecond).round());
+
+    final itinerary = Itinerary(
+      id: id,
+      name: name.trim().isEmpty
+          ? '${type.label} ${now.day}/${now.month}'
+          : name.trim(),
+      type: type,
+      startedAt: now,
+      endedAt: now.add(estimatedDuration),
+      distanceMeters: distance,
+      note: note,
+      points: trackPoints,
+    );
+
+    await _db.insertItinerary(itinerary);
+    await _db.insertTrackPoints(trackPoints);
+    await load();
+    return itinerary;
+  }
 
   Future<void> delete(Itinerary itinerary) async {
     await _db.deleteItinerary(itinerary.id);

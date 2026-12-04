@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../models/itinerary.dart';
 import '../providers/app_state.dart';
 import '../utils/geo.dart';
+import '../utils/map_tiles.dart';
 import 'itinerary_detail_screen.dart';
 
 class TrackingScreen extends StatefulWidget {
@@ -241,6 +244,14 @@ class _LiveTracking extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
+        SizedBox(
+          height: 230,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: _TrackingMap(tracking: tracking),
+          ),
+        ),
+        const SizedBox(height: 16),
         Card(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 20),
@@ -298,6 +309,109 @@ class _LiveTracking extends StatelessWidget {
         TextButton(
           onPressed: () => onDiscard(tracking),
           child: const Text('Annuler sans enregistrer'),
+        ),
+      ],
+    );
+  }
+}
+
+class _TrackingMap extends StatefulWidget {
+  const _TrackingMap({required this.tracking});
+
+  final TrackingProvider tracking;
+
+  @override
+  State<_TrackingMap> createState() => _TrackingMapState();
+}
+
+class _TrackingMapState extends State<_TrackingMap> {
+  final MapController _controller = MapController();
+  MapStyle _style = MapStyle.plan;
+  LatLng? _lastCenter;
+
+  @override
+  void initState() {
+    super.initState();
+    _followPosition();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TrackingMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _followPosition();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _followPosition() {
+    final current = widget.tracking.currentLatLng;
+    if (current == null || current == _lastCenter) return;
+    _lastCenter = current;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _controller.move(current, 15);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final points =
+        widget.tracking.points.map((point) => point.latLng).toList();
+    final current = widget.tracking.currentLatLng;
+    return Stack(
+      children: [
+        FlutterMap(
+          mapController: _controller,
+          options: MapOptions(
+            initialCenter: current ?? const LatLng(46.6, 2.4),
+            initialZoom: current == null ? 6 : 15,
+            minZoom: 2,
+            maxZoom: 19,
+          ),
+          children: [
+            BaseTileLayer(style: _style),
+            if (points.length > 1)
+              PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: points,
+                    color: Colors.redAccent,
+                    strokeWidth: 4,
+                  ),
+                ],
+              ),
+            if (current != null)
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    point: current,
+                    width: 28,
+                    height: 28,
+                    child: const CircleAvatar(
+                      backgroundColor: Colors.redAccent,
+                      child: Icon(
+                        Icons.gps_fixed,
+                        color: Colors.white,
+                        size: 15,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            MapAttribution(style: _style),
+          ],
+        ),
+        Positioned(
+          top: 8,
+          right: 8,
+          child: MapStyleButton(
+            style: _style,
+            onChanged: (style) => setState(() => _style = style),
+          ),
         ),
       ],
     );
