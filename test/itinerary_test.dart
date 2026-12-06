@@ -11,13 +11,19 @@ import 'package:caudy_comping/utils/route_optimizer.dart';
 
 void main() {
   group('ItineraryType', () {
-    test('les modes actifs suivent le réseau, off-road et libre non', () {
+    test("les modes suivent le réseau, seul le mode libre reste direct", () {
       expect(ItineraryType.randonnee.usesRouting, isTrue);
       expect(ItineraryType.velo.usesRouting, isTrue);
       expect(ItineraryType.route.usesRouting, isTrue);
       expect(ItineraryType.transport.usesRouting, isTrue);
-      expect(ItineraryType.offroad.usesRouting, isFalse);
+      expect(ItineraryType.offroad.usesRouting, isTrue);
       expect(ItineraryType.autre.usesRouting, isFalse);
+    });
+
+    test('le 4x4 emprunte les routes et pistes carrossables', () {
+      expect(ItineraryType.offroad.routingLabel, contains('4x4'));
+      expect(ItineraryType.offroad.routingLabel, contains('pistes'));
+      expect(ItineraryType.autre.routingLabel, contains('libre'));
     });
 
     test('le mode transport prévient que les horaires ne sont pas inclus', () {
@@ -101,9 +107,7 @@ void main() {
       expect(optimised.first.longitude, start.longitude);
       expect(
         RouteOptimizer.tourLength(optimised, loop: true),
-        lessThanOrEqualTo(
-          RouteOptimizer.tourLength(stops, loop: true) + 0.5,
-        ),
+        lessThanOrEqualTo(RouteOptimizer.tourLength(stops, loop: true) + 0.5),
       );
     });
 
@@ -123,8 +127,7 @@ void main() {
         LatLng(45.0 + side, 1.0),
       ];
       final optimised = RouteOptimizer.optimise(stops, loop: true);
-      final expected =
-          4 * Geo.distanceMeters(45.0, 1.0, 45.0 + side, 1.0);
+      final expected = 4 * Geo.distanceMeters(45.0, 1.0, 45.0 + side, 1.0);
       expect(
         RouteOptimizer.tourLength(optimised, loop: true),
         closeTo(expected, 2000),
@@ -172,16 +175,21 @@ void main() {
   group('RoutingService', () {
     const service = RoutingService();
 
-    test('off-road relie les étapes en direct, sans réseau', () async {
+    test('le mode libre relie les étapes en direct, sans réseau', () async {
       const waypoints = [LatLng(45.0, 1.0), LatLng(45.1, 1.1)];
       final result = await service.route(
-        type: ItineraryType.offroad,
+        type: ItineraryType.autre,
         waypoints: waypoints,
       );
       expect(result.routed, isFalse);
       expect(result.points.length, 2);
       expect(result.points.first.latitude, 45.0);
       expect(result.points.last.longitude, 1.1);
+    });
+
+    test('le 4x4 passe par le réseau routier et les pistes', () {
+      expect(service.usesRouting(ItineraryType.offroad), isTrue);
+      expect(service.usesRouting(ItineraryType.autre), isFalse);
     });
 
     test('moins de deux étapes renvoie le tracé direct', () async {

@@ -38,9 +38,10 @@ class RouteResult {
 
 /// Calcul d'itinéraire selon le mode de transport.
 ///
-/// Les modes piéton, vélo, routier et transport utilisent les serveurs OSRM
-/// publics de FOSSGIS (aucune clé requise). En cas d'échec réseau, le tracé
-/// direct entre les étapes est renvoyé pour rester utilisable hors-ligne.
+/// Les modes piéton, vélo, routier, transport et 4x4 utilisent les serveurs
+/// OSRM publics de FOSSGIS (aucune clé requise). Le 4x4 suit les routes et
+/// pistes accessibles aux voitures. En cas d'échec réseau, le tracé direct
+/// entre les étapes est renvoyé pour rester utilisable hors-ligne.
 ///
 /// Pour le mode transport, le tracé suit le réseau routier : les horaires de
 /// bus et de train ne sont pas fournis (ils demanderaient un service dédié).
@@ -54,7 +55,7 @@ class RoutingService {
     ItineraryType.velo => 'routed-bike',
     ItineraryType.route => 'routed-car',
     ItineraryType.transport => 'routed-car',
-    ItineraryType.offroad => null,
+    ItineraryType.offroad => 'routed-car',
     ItineraryType.autre => null,
   };
 
@@ -153,7 +154,8 @@ class RoutingService {
       }
 
       final durationSeconds = (best['duration'] as num?)?.toDouble() ?? 0;
-      final distance = (best['distance'] as num?)?.toDouble() ??
+      final distance =
+          (best['distance'] as num?)?.toDouble() ??
           _geometryDistance(routePoints);
       return RouteResult(
         points: routePoints,
@@ -183,9 +185,7 @@ class RoutingService {
     return total;
   }
 
-  static List<RouteInstruction> _buildInstructions(
-    Map<String, dynamic> route,
-  ) {
+  static List<RouteInstruction> _buildInstructions(Map<String, dynamic> route) {
     final legs = route['legs'];
     if (legs is! List) return const [];
     final instructions = <RouteInstruction>[];

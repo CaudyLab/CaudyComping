@@ -33,6 +33,8 @@ class RecipesProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
+      // Propose quelques recettes de camping à la première ouverture.
+      await _db.ensureBuiltinRecipes();
       _items = await _db.getRecipes();
     } catch (e) {
       _error = 'Impossible de charger les recettes : $e';

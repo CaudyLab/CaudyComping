@@ -40,7 +40,7 @@ class SpotImportService {
   const SpotImportService();
 
   static const String userAgent =
-      'CaudyComping/1.4.0 (import de spots OpenStreetMap)';
+      'CaudyComping/1.5.0 (import de spots OpenStreetMap)';
 
   static const Duration _httpTimeout = Duration(seconds: 20);
   static const Duration _overpassTimeout = Duration(seconds: 45);
@@ -68,16 +68,9 @@ class SpotImportService {
       ('amenity', 'water_point'),
       ('natural', 'spring'),
     ],
-    SpotCategory.vue: [
-      ('tourism', 'viewpoint'),
-    ],
-    SpotCategory.feu: [
-      ('amenity', 'firepit'),
-      ('amenity', 'bbq'),
-    ],
-    SpotCategory.bonSpot: [
-      ('tourism', 'picnic_site'),
-    ],
+    SpotCategory.vue: [('tourism', 'viewpoint')],
+    SpotCategory.feu: [('amenity', 'firepit'), ('amenity', 'bbq')],
+    SpotCategory.bonSpot: [('tourism', 'picnic_site')],
   };
 
   /// Catégories proposées pour la recherche en ligne.
@@ -126,12 +119,9 @@ class SpotImportService {
       return RegionSearchResult(
         displayName:
             (first['display_name'] as String?)?.trim().isNotEmpty == true
-                ? (first['display_name'] as String).trim()
-                : trimmed,
-        bounds: LatLngBounds(
-          LatLng(south, west),
-          LatLng(north, east),
-        ),
+            ? (first['display_name'] as String).trim()
+            : trimmed,
+        bounds: LatLngBounds(LatLng(south, west), LatLng(north, east)),
       );
     } catch (_) {
       throw const SpotImportException(
@@ -170,10 +160,7 @@ class SpotImportService {
         continue;
       }
       try {
-        return parseOverpassResponse(
-          body,
-          allowedCategories: categories,
-        );
+        return parseOverpassResponse(body, allowedCategories: categories);
       } on SpotImportException catch (error) {
         lastError = error;
         if (_looksBusy(body)) busy = true;
@@ -272,17 +259,17 @@ class SpotImportService {
       if (latitude == null || longitude == null) continue;
 
       final category = categoryFromOsmTags(tags);
-      if (allowedCategories != null &&
-          !allowedCategories.contains(category)) {
+      if (allowedCategories != null && !allowedCategories.contains(category)) {
         continue;
       }
 
-      final rawName = (tags['name'] ??
-              tags['operator'] ??
-              tags['brand'] ??
-              tags['ref'] ??
-              '')
-          .trim();
+      final rawName =
+          (tags['name'] ??
+                  tags['operator'] ??
+                  tags['brand'] ??
+                  tags['ref'] ??
+                  '')
+              .trim();
       final name = rawName.isEmpty ? '${category.label} (OSM)' : rawName;
       final note = _osmNote(tags);
 
@@ -351,11 +338,9 @@ class SpotImportService {
     }
     final opening = (tags['opening_hours'] ?? '').trim();
     if (opening.isNotEmpty) parts.add('Horaires : $opening');
-    final website = (tags['website'] ??
-            tags['contact:website'] ??
-            tags['url'] ??
-            '')
-        .trim();
+    final website =
+        (tags['website'] ?? tags['contact:website'] ?? tags['url'] ?? '')
+            .trim();
     if (website.isNotEmpty) parts.add('Site : $website');
     final phone = (tags['phone'] ?? tags['contact:phone'] ?? '').trim();
     if (phone.isNotEmpty) parts.add('Téléphone : $phone');
@@ -367,7 +352,8 @@ class SpotImportService {
 
   /// Décode un fichier texte en UTF-8, avec repli Latin-1.
   static String decodeBytes(Uint8List bytes) {
-    final data = bytes.length >= 3 &&
+    final data =
+        bytes.length >= 3 &&
             bytes[0] == 0xEF &&
             bytes[1] == 0xBB &&
             bytes[2] == 0xBF
@@ -391,9 +377,7 @@ class SpotImportService {
     final extension = fileName.contains('.')
         ? fileName.split('.').last.toLowerCase().trim()
         : '';
-    final text = content.startsWith('\uFEFF')
-        ? content.substring(1)
-        : content;
+    final text = content.startsWith('\uFEFF') ? content.substring(1) : content;
     switch (extension) {
       case 'gpx':
         return _parseGpx(text, defaultCategory);
@@ -440,10 +424,11 @@ class SpotImportService {
       final longitude = double.tryParse(element.getAttribute('lon') ?? '');
       if (!_isValidCoordinate(latitude, longitude)) continue;
       final name = _childText(element, const ['name']).trim();
-      final description = _childText(
-        element,
-        const ['desc', 'cmt', 'notes'],
-      ).trim();
+      final description = _childText(element, const [
+        'desc',
+        'cmt',
+        'notes',
+      ]).trim();
       final type = [
         _childText(element, const ['type']).trim(),
         _childText(element, const ['sym']).trim(),
@@ -510,10 +495,7 @@ class SpotImportService {
         }
       }
       for (final (latitude, longitude) in pairs) {
-        final category = guessCategory(
-          '$name $description',
-          defaultCategory,
-        );
+        final category = guessCategory('$name $description', defaultCategory);
         result.add(
           ImportedSpot(
             name: name.isEmpty ? '${category.label} importé' : name,
@@ -561,9 +543,7 @@ class SpotImportService {
     if (decoded is Map) {
       final type = decoded['type'];
       if (type == 'FeatureCollection' && decoded['features'] is List) {
-        features.addAll(
-          (decoded['features'] as List).whereType<Map>(),
-        );
+        features.addAll((decoded['features'] as List).whereType<Map>());
       } else if (type == 'Feature') {
         features.add(decoded);
       } else if (type == 'Point' || type == 'MultiPoint') {
@@ -583,28 +563,34 @@ class SpotImportService {
       final properties = feature['properties'] is Map
           ? feature['properties'] as Map
           : const <String, Object?>{};
-      final name = _firstProperty(
-        properties,
-        const ['name', 'nom', 'title', 'titre', 'label', 'libelle', 'lieu'],
-      );
+      final name = _firstProperty(properties, const [
+        'name',
+        'nom',
+        'title',
+        'titre',
+        'label',
+        'libelle',
+        'lieu',
+      ]);
       final description = _stripHtml(
-        _firstProperty(
-          properties,
-          const [
-            'description',
-            'desc',
-            'note',
-            'notes',
-            'comment',
-            'commentaire',
-            'details',
-          ],
-        ),
+        _firstProperty(properties, const [
+          'description',
+          'desc',
+          'note',
+          'notes',
+          'comment',
+          'commentaire',
+          'details',
+        ]),
       );
-      final type = _firstProperty(
-        properties,
-        const ['category', 'categorie', 'type', 'amenity', 'tourism', 'kind'],
-      );
+      final type = _firstProperty(properties, const [
+        'category',
+        'categorie',
+        'type',
+        'amenity',
+        'tourism',
+        'kind',
+      ]);
       final collection = <dynamic>[feature['geometry']];
       while (collection.isNotEmpty) {
         final geometry = collection.removeLast();
@@ -682,43 +668,50 @@ class SpotImportService {
       );
     }
     final delimiter = _detectDelimiter(lines.first);
-    final header = _splitCsvLine(lines.first, delimiter)
-        .map(_normalize)
-        .toList();
-    final latIndex = _headerIndex(
-      header,
-      const ['lat', 'latitude', 'y'],
-    );
-    final lonIndex = _headerIndex(
-      header,
-      const ['lon', 'lng', 'long', 'longitude', 'x'],
-    );
+    final header = _splitCsvLine(
+      lines.first,
+      delimiter,
+    ).map(_normalize).toList();
+    final latIndex = _headerIndex(header, const ['lat', 'latitude', 'y']);
+    final lonIndex = _headerIndex(header, const [
+      'lon',
+      'lng',
+      'long',
+      'longitude',
+      'x',
+    ]);
     if (latIndex == null || lonIndex == null) {
       throw const SpotImportException(
         'Colonnes latitude/longitude introuvables. L\'en-tête du CSV doit '
         'contenir « lat » et « lon » (ou latitude/longitude).',
       );
     }
-    final nameIndex = _headerIndex(
-      header,
-      const ['name', 'nom', 'title', 'titre', 'libelle', 'label', 'lieu'],
-    );
-    final noteIndex = _headerIndex(
-      header,
-      const [
-        'description',
-        'desc',
-        'note',
-        'notes',
-        'comment',
-        'commentaire',
-        'details',
-      ],
-    );
-    final typeIndex = _headerIndex(
-      header,
-      const ['category', 'categorie', 'type', 'amenity', 'tourism', 'kind'],
-    );
+    final nameIndex = _headerIndex(header, const [
+      'name',
+      'nom',
+      'title',
+      'titre',
+      'libelle',
+      'label',
+      'lieu',
+    ]);
+    final noteIndex = _headerIndex(header, const [
+      'description',
+      'desc',
+      'note',
+      'notes',
+      'comment',
+      'commentaire',
+      'details',
+    ]);
+    final typeIndex = _headerIndex(header, const [
+      'category',
+      'categorie',
+      'type',
+      'amenity',
+      'tourism',
+      'kind',
+    ]);
 
     final result = <ImportedSpot>[];
     for (var i = 1; i < lines.length; i++) {
@@ -816,9 +809,7 @@ class SpotImportService {
   static double? _parseCoordinate(String value) {
     final match = RegExp(r'-?\d+(?:[.,]\d+)?').firstMatch(value.trim());
     if (match == null) return null;
-    final number = double.tryParse(
-      match.group(0)!.replaceAll(',', '.'),
-    );
+    final number = double.tryParse(match.group(0)!.replaceAll(',', '.'));
     if (number == null) return null;
     final upper = value.trim().toUpperCase();
     if (upper.endsWith('S') || upper.endsWith('W') || upper.endsWith('O')) {
@@ -879,10 +870,7 @@ class SpotImportService {
   }
 
   /// Devine une catégorie à partir d'un texte libre (nom, type, description).
-  static SpotCategory guessCategory(
-    String text,
-    SpotCategory fallback,
-  ) {
+  static SpotCategory guessCategory(String text, SpotCategory fallback) {
     final normalized = _normalize(text);
     bool matches(String pattern) =>
         RegExp(pattern, caseSensitive: false).hasMatch(normalized);
@@ -896,7 +884,9 @@ class SpotImportService {
     )) {
       return SpotCategory.bivouac;
     }
-    if (matches(r'\b(camping|campground|camp|caravan|municipal|municipale)\b')) {
+    if (matches(
+      r'\b(camping|campground|camp|caravan|municipal|municipale)\b',
+    )) {
       return SpotCategory.camping;
     }
     if (matches(r'\b(feu|fire|bbq|barbecue|grill|firepit)\b')) {
@@ -931,10 +921,7 @@ class SpotImportService {
 
   // ------------------------------------------------------------------ HTTP
 
-  static Future<String?> _httpGet(
-    Uri uri, {
-    required Duration timeout,
-  }) async {
+  static Future<String?> _httpGet(Uri uri, {required Duration timeout}) async {
     final client = HttpClient()..connectionTimeout = timeout;
     try {
       final request = await client.getUrl(uri).timeout(timeout);
@@ -963,7 +950,9 @@ class SpotImportService {
   }) async {
     final client = HttpClient()..connectionTimeout = timeout;
     try {
-      final request = await client.postUrl(Uri.parse(endpoint)).timeout(timeout);
+      final request = await client
+          .postUrl(Uri.parse(endpoint))
+          .timeout(timeout);
       request.headers
         ..set(HttpHeaders.userAgentHeader, userAgent)
         ..set(
@@ -973,9 +962,10 @@ class SpotImportService {
         ..set(HttpHeaders.acceptHeader, 'application/json');
       request.write(body);
       final response = await request.close().timeout(timeout);
-      final text = await response.transform(utf8.decoder).join().timeout(
-            timeout,
-          );
+      final text = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(timeout);
       return (response.statusCode, text);
     } catch (_) {
       return null;

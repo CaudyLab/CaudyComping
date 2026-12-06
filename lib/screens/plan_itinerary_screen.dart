@@ -14,8 +14,9 @@ import 'itinerary_detail_screen.dart';
 
 /// Création d'un itinéraire en plaçant des étapes sur la carte.
 ///
-/// Le tracé suit le réseau (piéton, vélo, routier, transport) selon le mode
-/// choisi, ou relie directement les étapes pour l'off-road et le mode libre.
+/// Le tracé suit le réseau (piéton, vélo, routier, transport, 4x4) selon le
+/// mode choisi. Le 4x4 emprunte les routes et pistes carrossables ; seul le
+/// mode libre relie directement les étapes.
 /// Une boucle revient au départ et son ordre peut être optimisé.
 class PlanItineraryScreen extends StatefulWidget {
   const PlanItineraryScreen({
@@ -109,6 +110,9 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
   }
 
   Duration get _displayDuration {
+    // Le moteur routier roule à vitesse « voiture » : sur une piste, on garde
+    // l'estimation 4x4 plus réaliste.
+    if (_type.isOffRoad) return _estimatedDuration;
     if (_routed && _routeDuration > Duration.zero) return _routeDuration;
     return _estimatedDuration;
   }
@@ -133,10 +137,7 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
       _computing = true;
       _error = null;
     });
-    final result = await _routing.route(
-      type: _type,
-      waypoints: waypoints,
-    );
+    final result = await _routing.route(type: _type, waypoints: waypoints);
     if (!mounted || requestId != _requestId) return;
     setState(() {
       _route = result.points;
@@ -216,7 +217,7 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
       _error = null;
       _notice = after + 0.5 < before
           ? 'Ordre optimisé : ${Geo.formatDistance(before)} → '
-              '${Geo.formatDistance(after)}.'
+                '${Geo.formatDistance(after)}.'
           : 'L\'ordre actuel est déjà le plus court.';
     });
     await _refreshRoute();
@@ -238,7 +239,9 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
     try {
       final noteParts = <String>[
         if (_routed)
-          'Itinéraire ${_type.label.toLowerCase()} calculé sur le réseau.',
+          _type.isOffRoad
+              ? 'Tracé 4x4 sur routes et pistes carrossables.'
+              : 'Itinéraire ${_type.label.toLowerCase()} calculé sur le réseau.',
         if (_loop) 'Boucle : retour au point de départ.',
         if (_optimized) 'Ordre des étapes optimisé.',
         if (_type.isTransit) 'Horaires bus/train non inclus.',
@@ -304,15 +307,18 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(
                         radius: 14,
-                        backgroundColor:
-                            Theme.of(context).colorScheme.primaryContainer,
+                        backgroundColor: Theme.of(context)
+                            .colorScheme
+                            .primaryContainer,
                         child: Text(
                           '${index + 1}',
                           style: const TextStyle(fontSize: 11),
                         ),
                       ),
                       title: Text(step.instruction),
-                      subtitle: details.isEmpty ? null : Text(details.join(' • ')),
+                      subtitle: details.isEmpty
+                          ? null
+                          : Text(details.join(' • ')),
                     );
                   },
                 ),
@@ -540,8 +546,9 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
                         children: [
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed:
-                                  _waypoints.length < 3 ? null : _optimizeOrder,
+                              onPressed: _waypoints.length < 3
+                                  ? null
+                                  : _optimizeOrder,
                               icon: const Icon(Icons.auto_awesome, size: 18),
                               label: const Text('Optimiser l\'ordre'),
                             ),

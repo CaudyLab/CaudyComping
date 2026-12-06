@@ -139,7 +139,8 @@ void main() {
 
   group('Fichier CSV', () {
     test('détecte le séparateur et les colonnes françaises', () {
-      const csv = 'Nom;Latitude;Longitude;Commentaire\n'
+      const csv =
+          'Nom;Latitude;Longitude;Commentaire\n'
           'Camping du Lac;44,1234;5,4321;Près du lac\n'
           'Aire de pique-nique;44,5;5,5;Tables et BBQ\n';
 
@@ -226,15 +227,15 @@ void main() {
 
   group('Doublons', () {
     Spot existing() => Spot(
-          id: 's1',
-          name: 'Camping du Lac',
-          category: SpotCategory.camping,
-          note: '',
-          latitude: 44.12,
-          longitude: 5.43,
-          isFavorite: false,
-          createdAt: DateTime(2026, 1, 1),
-        );
+      id: 's1',
+      name: 'Camping du Lac',
+      category: SpotCategory.camping,
+      note: '',
+      latitude: 44.12,
+      longitude: 5.43,
+      isFavorite: false,
+      createdAt: DateTime(2026, 1, 1),
+    );
 
     test('même endroit et même catégorie', () {
       const candidate = ImportedSpot(

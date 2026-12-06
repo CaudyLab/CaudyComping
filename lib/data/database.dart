@@ -6,6 +6,7 @@ import '../models/itinerary.dart';
 import '../models/offline_region.dart';
 import '../models/recipe.dart';
 import '../models/spot.dart';
+import 'builtin_recipes.dart';
 
 /// Base locale SQLite : tout reste sur l'appareil, aucun compte requis.
 class AppDatabase {
@@ -23,7 +24,7 @@ class AppDatabase {
     final path = p.join(directory, 'caudy_comping.db');
     final db = await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: (database, version) async {
         await database.execute('''
           CREATE TABLE spots (
@@ -81,6 +82,7 @@ class AppDatabase {
         );
         await _createSecondaryTables(database);
         await _createOfflineRegionsTable(database);
+        await _createSettingsTable(database);
       },
       onUpgrade: (database, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -89,6 +91,9 @@ class AppDatabase {
         if (oldVersion < 3) {
           await _addItineraryRouteColumns(database);
           await _createOfflineRegionsTable(database);
+        }
+        if (oldVersion < 4) {
+          await _createSettingsTable(database);
         }
       },
     );
@@ -196,6 +201,16 @@ class AppDatabase {
     ''');
   }
 
+  /// Petits drapeaux persistants (recettes déjà proposées, etc.).
+  static Future<void> _createSettingsTable(Database database) async {
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+  }
+
   Future<void> close() async {
     await _database?.close();
     _database = null;
@@ -214,7 +229,8 @@ class AppDatabase {
     }
     return spotRows
         .map(
-          (row) => Spot.fromMap(row, photosBySpot[row['id'] as String] ?? const []),
+          (row) =>
+              Spot.fromMap(row, photosBySpot[row['id'] as String] ?? const []),
         )
         .toList();
   }
@@ -303,7 +319,11 @@ class AppDatabase {
 
   Future<Itinerary?> getItinerary(String id) async {
     final db = await _db;
-    final rows = await db.query('itineraries', where: 'id = ?', whereArgs: [id]);
+    final rows = await db.query(
+      'itineraries',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     if (rows.isEmpty) return null;
     final pointRows = await db.query(
       'track_points',
@@ -348,10 +368,7 @@ class AppDatabase {
     final db = await _db;
     await db.update(
       'itineraries',
-      {
-        'endedAt': endedAt.millisecondsSinceEpoch,
-        'distance': distanceMeters,
-      },
+      {'endedAt': endedAt.millisecondsSinceEpoch, 'distance': distanceMeters},
       where: 'id = ?',
       whereArgs: [id],
     );
@@ -360,7 +377,11 @@ class AppDatabase {
   Future<void> deleteItinerary(String id) async {
     final db = await _db;
     await db.transaction((txn) async {
-      await txn.delete('track_points', where: 'itineraryId = ?', whereArgs: [id]);
+      await txn.delete(
+        'track_points',
+        where: 'itineraryId = ?',
+        whereArgs: [id],
+      );
       await txn.delete('itineraries', where: 'id = ?', whereArgs: [id]);
     });
   }
@@ -382,13 +403,51 @@ class AppDatabase {
 
   // ------------------------------------------------------------- Recettes
 
+  static const String _builtinRecipesKey = 'builtin_recipes_v1';
+
+  /// Insère les recettes de camping fournies avec l'application.
+  ///
+  /// Un drapeau dans la table `settings` évite de les recréer après que
+  /// l'utilisateur les a modifiées ou supprimées.
+  Future<void> ensureBuiltinRecipes() async {
+    final db = await _db;
+    final existing = await db.query(
+      'settings',
+      columns: ['key'],
+      where: 'key = ?',
+      whereArgs: [_builtinRecipesKey],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) return;
+
+    final now = DateTime.now();
+    final recipes = builtinCampingRecipes(now);
+    await db.transaction((txn) async {
+      for (final recipe in recipes) {
+        await txn.insert(
+          'recipes',
+          recipe.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        for (final product in recipe.products) {
+          await txn.insert(
+            'recipe_products',
+            product.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
+      }
+      await txn.insert('settings', {
+        'key': _builtinRecipesKey,
+        'value': now.millisecondsSinceEpoch.toString(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
   Future<List<Recipe>> getRecipes() async {
     final db = await _db;
     final recipeRows = await db.query('recipes', orderBy: 'createdAt DESC');
-    final photoRows = await db.query(
-      'recipe_photos',
-      orderBy: 'createdAt ASC',
-    );
+    final photoRows = await db.query('recipe_photos', orderBy: 'createdAt ASC');
     final productRows = await db.query(
       'recipe_products',
       orderBy: 'position ASC',
@@ -452,8 +511,7 @@ class AppDatabase {
 
   Future<void> updateRecipe(Recipe recipe) async {
     final db = await _db;
-    final data = recipe.toMap()
-      ..remove('id');
+    final data = recipe.toMap()..remove('id');
     await db.update('recipes', data, where: 'id = ?', whereArgs: [recipe.id]);
   }
 
@@ -526,11 +584,7 @@ class AppDatabase {
   Future<void> deleteRecipe(String id) async {
     final db = await _db;
     await db.transaction((txn) async {
-      await txn.delete(
-        'recipe_photos',
-        where: 'recipeId = ?',
-        whereArgs: [id],
-      );
+      await txn.delete('recipe_photos', where: 'recipeId = ?', whereArgs: [id]);
       await txn.delete(
         'recipe_products',
         where: 'recipeId = ?',

@@ -27,26 +27,27 @@ enum ItineraryType {
 
   bool get isOffRoad => this == ItineraryType.offroad;
 
-  /// Les modes actifs suivent le réseau via un moteur de routage.
-  /// L'off-road et le mode libre relient les étapes en ligne directe.
+  /// Tous les modes suivent le réseau, y compris le 4x4 qui emprunte les
+  /// routes et pistes carrossables. Seul le mode libre relie les étapes en
+  /// ligne directe.
   bool get usesRouting =>
       this == ItineraryType.randonnee ||
       this == ItineraryType.velo ||
       this == ItineraryType.route ||
-      this == ItineraryType.transport;
+      this == ItineraryType.transport ||
+      this == ItineraryType.offroad;
 
   /// Le tracé est routier, mais les horaires bus/train ne sont pas fournis.
   bool get isTransit => this == ItineraryType.transport;
 
   String get routingLabel => switch (this) {
-        ItineraryType.randonnee => 'Routage piéton',
-        ItineraryType.velo => 'Routage cyclable',
-        ItineraryType.route => 'Routage routier',
-        ItineraryType.transport =>
-          'Tracé routier — horaires bus/train non inclus',
-        ItineraryType.offroad => 'Tracé libre hors route',
-        ItineraryType.autre => 'Tracé libre',
-      };
+    ItineraryType.randonnee => 'Routage piéton',
+    ItineraryType.velo => 'Routage cyclable',
+    ItineraryType.route => 'Routage routier',
+    ItineraryType.transport => 'Tracé routier — horaires bus/train non inclus',
+    ItineraryType.offroad => 'Routage 4x4 — routes et pistes carrossables',
+    ItineraryType.autre => 'Tracé libre',
+  };
 
   static ItineraryType fromName(String? name) {
     for (final type in ItineraryType.values) {
@@ -81,26 +82,26 @@ class TrackPoint {
   LatLng get latLng => LatLng(latitude, longitude);
 
   Map<String, Object?> toMap() => {
-        if (id != null) 'id': id,
-        'itineraryId': itineraryId,
-        'latitude': latitude,
-        'longitude': longitude,
-        'accuracy': accuracy,
-        'altitude': altitude,
-        'speed': speed,
-        'recordedAt': recordedAt.millisecondsSinceEpoch,
-      };
+    if (id != null) 'id': id,
+    'itineraryId': itineraryId,
+    'latitude': latitude,
+    'longitude': longitude,
+    'accuracy': accuracy,
+    'altitude': altitude,
+    'speed': speed,
+    'recordedAt': recordedAt.millisecondsSinceEpoch,
+  };
 
   factory TrackPoint.fromMap(Map<String, Object?> map) => TrackPoint(
-        id: map['id'] as int?,
-        itineraryId: map['itineraryId'] as String,
-        latitude: (map['latitude'] as num).toDouble(),
-        longitude: (map['longitude'] as num).toDouble(),
-        accuracy: (map['accuracy'] as num?)?.toDouble() ?? 0,
-        altitude: (map['altitude'] as num?)?.toDouble() ?? 0,
-        speed: (map['speed'] as num?)?.toDouble() ?? 0,
-        recordedAt: DateTime.fromMillisecondsSinceEpoch(map['recordedAt'] as int),
-      );
+    id: map['id'] as int?,
+    itineraryId: map['itineraryId'] as String,
+    latitude: (map['latitude'] as num).toDouble(),
+    longitude: (map['longitude'] as num).toDouble(),
+    accuracy: (map['accuracy'] as num?)?.toDouble() ?? 0,
+    altitude: (map['altitude'] as num?)?.toDouble() ?? 0,
+    speed: (map['speed'] as num?)?.toDouble() ?? 0,
+    recordedAt: DateTime.fromMillisecondsSinceEpoch(map['recordedAt'] as int),
+  );
 }
 
 /// Une instruction de navigation issue du calcul d'itinéraire.
@@ -127,12 +128,12 @@ class RouteInstruction {
   }
 
   Map<String, Object?> toMap() => {
-        'instruction': instruction,
-        'distance': distanceMeters,
-        'duration': duration.inSeconds,
-        if (latitude != null) 'lat': latitude,
-        if (longitude != null) 'lon': longitude,
-      };
+    'instruction': instruction,
+    'distance': distanceMeters,
+    'duration': duration.inSeconds,
+    if (latitude != null) 'lat': latitude,
+    if (longitude != null) 'lon': longitude,
+  };
 
   factory RouteInstruction.fromMap(Map<String, Object?> map) {
     return RouteInstruction(
@@ -198,18 +199,16 @@ class Itinerary {
   }
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'name': name,
-        'type': type.name,
-        'startedAt': startedAt.millisecondsSinceEpoch,
-        'endedAt': endedAt?.millisecondsSinceEpoch,
-        'distance': distanceMeters,
-        'note': note,
-        'steps': jsonEncode(
-          instructions.map((item) => item.toMap()).toList(),
-        ),
-        'isLoop': isLoop ? 1 : 0,
-      };
+    'id': id,
+    'name': name,
+    'type': type.name,
+    'startedAt': startedAt.millisecondsSinceEpoch,
+    'endedAt': endedAt?.millisecondsSinceEpoch,
+    'distance': distanceMeters,
+    'note': note,
+    'steps': jsonEncode(instructions.map((item) => item.toMap()).toList()),
+    'isLoop': isLoop ? 1 : 0,
+  };
 
   factory Itinerary.fromMap(
     Map<String, Object?> map, [
@@ -237,7 +236,8 @@ class Itinerary {
       if (decoded is! List) return const [];
       return [
         for (final item in decoded)
-          if (item is Map) RouteInstruction.fromMap(Map<String, Object?>.from(item)),
+          if (item is Map)
+            RouteInstruction.fromMap(Map<String, Object?>.from(item)),
       ];
     } catch (_) {
       return const [];

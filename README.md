@@ -24,13 +24,17 @@ restent sur le téléphone.
 - **Itinéraires GPS** : démarrer/arrêter un suivi, chaque session crée un
   **nouvel** itinéraire (aucun écrasement).
 - **Planification de trajet** : placer des étapes sur la carte et laisser le
-  tracé suivre le réseau selon le mode choisi (piéton, vélo, routier) ; l'off-road
-  et le mode libre relient les étapes en ligne directe. Distance et durée
-  estimée sont calculées automatiquement.
+  tracé suivre le réseau selon le mode choisi (piéton, vélo, routier,
+  transport). Le **4x4** emprunte les routes et pistes carrossables au lieu de
+  relier les étapes en ligne droite ; seul le mode libre reste direct. Distance
+  et durée estimée sont calculées automatiquement.
 - **Off-road** : type de circuit dédié (randonnée, off-road/4x4, route/moto,
   vélo, autre).
 - **Recettes camping** : recette avec photos, durée, nombre de personnes et
-  liste de produits nécessaires à cocher avant le départ.
+  liste de produits nécessaires à cocher avant le départ. Six recettes
+  prêtes à l'emploi sont proposées à la première ouverture (pâtes thon, chili,
+  riz coco-curry, omelette, porridge, poêlée montagnarde), et restent
+  modifiables ou supprimables.
 - **Accessoires camping** : liste de matériel à acheter, budget estimé,
   catégories et liens vers les pages d'achat.
 - **Carte plan / satellite** : spots, lieux visités et tracés des itinéraires,
@@ -42,10 +46,11 @@ restent sur le téléphone.
 - Flutter 3.47 / Dart 3.13
 - `flutter_map` + OpenStreetMap / Esri World Imagery (aucune clé API)
 - `geolocator` (GPS et permissions)
-- Routage OSRM public FOSSGIS pour les modes piéton, vélo et routier
+- Routage OSRM public FOSSGIS pour les modes piéton, vélo, routier, transport
+  et 4x4 (routes et pistes carrossables)
 - API publiques OpenStreetMap (Overpass pour les points, Nominatim pour la
   recherche de région) — aucune clé API
-- `sqflite` (base locale SQLite, version 3)
+- `sqflite` (base locale SQLite, version 4)
 - `image_picker` + stockage privé des photos
 - `file_picker` + `xml` pour l'import GPX/KML/GeoJSON/CSV
 - `crypto` (condensat du mot de passe local)
@@ -95,4 +100,5 @@ builder dev flutter --ipa "<chemin-absolu>\dist\caudy-comping-ios.ipa"
   enregistrés dans la base locale et consultables hors-ligne.
 - Le fond de carte et son cache hors-ligne se téléchargent depuis l'écran
   « Cartes hors-ligne » ; si le calcul d'itinéraire échoue, les étapes sont
-  reliées en ligne directe pour rester utilisables.
+  reliées en ligne directe pour rester utilisables. Le routage 4x4 suit les
+  routes et pistes référencées : il ne trace pas de franchissement hors piste.
