@@ -45,6 +45,8 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
     SpotCategory.camping,
     SpotCategory.bivouac,
     SpotCategory.pointEau,
+    SpotCategory.stationEssence,
+    SpotCategory.hotel,
   };
 
   double _radiusKm = 10;
@@ -149,10 +151,7 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
         _selected.clear();
       });
       _fitBounds(result.bounds);
-      await _search(
-        bounds: result.bounds,
-        successMessage: result.displayName,
-      );
+      await _search(bounds: result.bounds, successMessage: result.displayName);
     } on SpotImportException catch (error) {
       _setError(error.message);
     } catch (error) {
@@ -220,13 +219,11 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
       setState(() {
         _searching = false;
         _candidates = result;
-        _selected = {
-          for (var i = 0; i < result.length; i++) i,
-        };
+        _selected = {for (var i = 0; i < result.length; i++) i};
         _notice = result.isEmpty
             ? 'Aucun point trouvé pour cette zone et ces catégories.'
             : '${result.length} point(s) trouvé(s)'
-                '${successMessage == null ? '' : ' — $successMessage'}.';
+                  '${successMessage == null ? '' : ' — $successMessage'}.';
       });
       if (result.isNotEmpty) _fitBounds(_boundsOf(result));
     } on SpotImportException catch (error) {
@@ -239,23 +236,30 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
   LatLngBounds _boundsAround(LatLng center, double radiusKm) {
     final latitudeDelta = radiusKm / 111.0;
     final cosine = math.cos(center.latitude * math.pi / 180).abs();
-    final longitudeDelta =
-        radiusKm / (111.0 * (cosine < 0.2 ? 0.2 : cosine));
+    final longitudeDelta = radiusKm / (111.0 * (cosine < 0.2 ? 0.2 : cosine));
     return LatLngBounds(
-      LatLng(center.latitude - latitudeDelta, center.longitude - longitudeDelta),
-      LatLng(center.latitude + latitudeDelta, center.longitude + longitudeDelta),
+      LatLng(
+        center.latitude - latitudeDelta,
+        center.longitude - longitudeDelta,
+      ),
+      LatLng(
+        center.latitude + latitudeDelta,
+        center.longitude + longitudeDelta,
+      ),
     );
   }
 
   double _approxSpanKm(LatLngBounds bounds) {
-    final width = Geo.distanceMeters(
+    final width =
+        Geo.distanceMeters(
           bounds.south,
           bounds.west,
           bounds.south,
           bounds.east,
         ) /
         1000;
-    final height = Geo.distanceMeters(
+    final height =
+        Geo.distanceMeters(
           bounds.south,
           bounds.west,
           bounds.north,
@@ -311,11 +315,8 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
         _readingFile = false;
         _fileName = file.name;
         _candidates = parsed;
-        _selected = {
-          for (var i = 0; i < parsed.length; i++) i,
-        };
-        _notice =
-            '${parsed.length} point(s) lu(s) dans ${file.name}.';
+        _selected = {for (var i = 0; i < parsed.length; i++) i};
+        _notice = '${parsed.length} point(s) lu(s) dans ${file.name}.';
       });
       _fitBounds(_boundsOf(parsed));
     } on SpotImportException catch (error) {
@@ -365,8 +366,7 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
       _notice = null;
     });
     try {
-      final summary =
-          await context.read<SpotsProvider>().importSpots(points);
+      final summary = await context.read<SpotsProvider>().importSpots(points);
       if (!mounted) return;
       final importedIndexes = selected.toSet();
       setState(() {
@@ -378,7 +378,7 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
         _selected.clear();
         _notice = summary.duplicates > 0
             ? '${summary.added} spot(s) importé(s), '
-                '${summary.duplicates} doublon(s) ignoré(s).'
+                  '${summary.duplicates} doublon(s) ignoré(s).'
             : '${summary.added} spot(s) importé(s).';
       });
       ScaffoldMessenger.of(context)
@@ -460,8 +460,7 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
                         ),
                         children: [
                           BaseTileLayer(style: _previewStyle),
-                          if (markers.isNotEmpty)
-                            MarkerLayer(markers: markers),
+                          if (markers.isNotEmpty) MarkerLayer(markers: markers),
                           MapAttribution(style: _previewStyle),
                         ],
                       ),
@@ -504,20 +503,22 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
                 children: [
                   if (_mode == _ImportMode.online) ..._onlineControls(theme),
                   if (_mode == _ImportMode.file) ..._fileControls(theme),
-                  if (_error != null) ..._messageCard(
-                    theme,
-                    _error!,
-                    icon: Icons.warning_amber_outlined,
-                    color: Colors.orange.shade100,
-                    iconColor: Colors.orange.shade800,
-                  ),
-                  if (_notice != null) ..._messageCard(
-                    theme,
-                    _notice!,
-                    icon: Icons.check_circle_outline,
-                    color: Colors.green.shade50,
-                    iconColor: Colors.green.shade700,
-                  ),
+                  if (_error != null)
+                    ..._messageCard(
+                      theme,
+                      _error!,
+                      icon: Icons.warning_amber_outlined,
+                      color: Colors.orange.shade100,
+                      iconColor: Colors.orange.shade800,
+                    ),
+                  if (_notice != null)
+                    ..._messageCard(
+                      theme,
+                      _notice!,
+                      icon: Icons.check_circle_outline,
+                      color: Colors.green.shade50,
+                      iconColor: Colors.green.shade700,
+                    ),
                   if (_candidates.isNotEmpty)
                     ..._resultsSection(theme, existingFlags),
                 ],
@@ -546,8 +547,8 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
               _importing
                   ? 'Enregistrement...'
                   : selectedCount == 0
-                      ? 'Importer les spots'
-                      : 'Importer $selectedCount spot(s)',
+                  ? 'Importer les spots'
+                  : 'Importer $selectedCount spot(s)',
             ),
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
@@ -586,8 +587,9 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
       ],
       const SizedBox(height: 10),
       FilledButton.icon(
-        onPressed:
-            _searching || _categories.isEmpty ? null : _searchVisibleZone,
+        onPressed: _searching || _categories.isEmpty
+            ? null
+            : _searchVisibleZone,
         icon: _searching
             ? const SizedBox.square(
                 dimension: 18,
@@ -602,9 +604,7 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
               ? 'Recherche sur OpenStreetMap...'
               : 'Chercher dans la zone affichée',
         ),
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(46),
-        ),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
       ),
       const SizedBox(height: 8),
       Row(
@@ -714,16 +714,11 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
         label: Text(
           _readingFile ? 'Lecture du fichier...' : 'Choisir un fichier',
         ),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(46),
-        ),
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
       ),
       if (_fileName != null) ...[
         const SizedBox(height: 6),
-        Text(
-          'Fichier : $_fileName',
-          style: theme.textTheme.bodySmall,
-        ),
+        Text('Fichier : $_fileName', style: theme.textTheme.bodySmall),
       ],
     ];
   }
@@ -748,9 +743,7 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
           children: [
             Icon(icon, size: 18, color: iconColor),
             const SizedBox(width: 8),
-            Expanded(
-              child: Text(message, style: theme.textTheme.bodySmall),
-            ),
+            Expanded(child: Text(message, style: theme.textTheme.bodySmall)),
           ],
         ),
       ),
@@ -816,8 +809,9 @@ class _ImportSpotsScreenState extends State<ImportSpotsScreen> {
               ].join(' • ');
               return CheckboxListTile(
                 value: !exists && _selected.contains(index),
-                onChanged:
-                    exists ? null : (value) => _toggleCandidate(index, value),
+                onChanged: exists
+                    ? null
+                    : (value) => _toggleCandidate(index, value),
                 dense: true,
                 controlAffinity: ListTileControlAffinity.trailing,
                 secondary: CircleAvatar(

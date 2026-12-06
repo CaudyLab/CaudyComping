@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../models/itinerary.dart';
 import '../providers/app_state.dart';
+import '../services/location_service.dart';
 import '../utils/geo.dart';
 import '../utils/map_tiles.dart';
 
@@ -23,6 +27,12 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   late Itinerary _itinerary;
   MapStyle _style = MapStyle.plan;
 
+  /// Mode navigation : le suivi GPS suit le tracé en temps réel.
+  bool _navigating = false;
+  StreamSubscription<Position>? _followSubscription;
+  LatLng? _livePosition;
+  final double _followZoom = 15;
+
   @override
   void initState() {
     super.initState();
@@ -31,8 +41,44 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
 
   @override
   void dispose() {
+    _followSubscription?.cancel();
     _mapController.dispose();
     super.dispose();
+  }
+
+  Future<void> _startNavigation() async {
+    final position = await context.read<LocationService>().currentPosition();
+    if (!mounted) return;
+    if (position == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Position GPS indisponible pour le moment.'),
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _navigating = true;
+      _livePosition = LatLng(position.latitude, position.longitude);
+    });
+    _mapController.move(_livePosition!, _followZoom);
+    _followSubscription?.cancel();
+    _followSubscription = context
+        .read<LocationService>()
+        .positionStream()
+        .listen((position) {
+          if (!mounted) return;
+          setState(
+            () => _livePosition = LatLng(position.latitude, position.longitude),
+          );
+          _mapController.move(_livePosition!, _followZoom);
+        });
+  }
+
+  void _stopNavigation() {
+    _followSubscription?.cancel();
+    _followSubscription = null;
+    if (mounted) setState(() => _navigating = false);
   }
 
   void _showOnMap() {
@@ -67,7 +113,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             child: const Text('Annuler'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
             child: const Text('Enregistrer'),
           ),
         ],
@@ -137,11 +184,33 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         );
       }
     }
+    if (_navigating && _livePosition != null) {
+      markers.add(
+        Marker(
+          point: _livePosition!,
+          width: 28,
+          height: 28,
+          child: const CircleAvatar(
+            backgroundColor: Colors.redAccent,
+            child: Icon(Icons.gps_fixed, color: Colors.white, size: 16),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
         title: Text(_itinerary.name),
         actions: [
+          IconButton(
+            onPressed: _navigating ? _stopNavigation : _startNavigation,
+            tooltip: _navigating
+                ? 'Arrêter le mode navigation'
+                : 'Mode navigation (suivi GPS)',
+            icon: Icon(
+              _navigating ? Icons.navigation : Icons.navigation_outlined,
+            ),
+          ),
           IconButton(
             onPressed: _editNote,
             tooltip: 'Modifier la note',
@@ -168,6 +237,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                       options: MapOptions(
                         initialCenter: center,
                         initialZoom: 13,
+                        interactionOptions: _navigating
+                            ? const InteractionOptions(
+                                flags: InteractiveFlag.none,
+                              )
+                            : const InteractionOptions(),
                       ),
                       children: [
                         BaseTileLayer(style: _style),
@@ -181,8 +255,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                               ),
                             ],
                           ),
-                        if (markers.isNotEmpty)
-                          MarkerLayer(markers: markers),
+                        if (markers.isNotEmpty) MarkerLayer(markers: markers),
                         MapAttribution(style: _style),
                       ],
                     ),
@@ -194,6 +267,45 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                         onChanged: (style) => setState(() => _style = style),
                       ),
                     ),
+                    if (_navigating)
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        right: 8,
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.green.shade900.withValues(
+                                alpha: 0.85,
+                              ),
+                              borderRadius: BorderRadius.circular(100),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.navigation,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 6),
+                                const Text(
+                                  'Mode navigation : suivi GPS actif',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -317,12 +429,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      _itinerary
-                                          .instructions[i].instruction,
+                                      _itinerary.instructions[i].instruction,
                                     ),
                                     if (_itinerary
                                             .instructions[i]
@@ -393,7 +503,11 @@ class _Stat extends StatelessWidget {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.icon, required this.label, required this.value});
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
   final IconData icon;
   final String label;

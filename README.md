@@ -14,11 +14,12 @@ restent sur le téléphone.
 - **Spots** : enregistrer un lieu (camping, bivouac, bon spot, point d'eau,
   panorama, feu/repas, autre) avec nom, note et position GPS.
 - **Import de points** : récupérer les campings, bivouacs, points d'eau,
-  panoramas et aires de pique-nique d'**OpenStreetMap** par région, zone
-  affichée ou rayon autour de la position, ou importer un fichier **GPX, KML,
-  GeoJSON ou CSV** exporté par une autre application (Trace 4x4, appli de
-  camping, Google My Maps...). Un aperçu sur la carte permet de cocher les
-  points à garder ; les doublons déjà enregistrés sont détectés.
+  panoramas, aires de pique-nique, **stations essence** et **hôtels / auberges**
+  d'**OpenStreetMap** par région, zone affichée ou rayon autour de la position, ou
+  importer un fichier **GPX, KML, GeoJSON ou CSV** exporté par une autre
+  application (Trace 4x4, appli de camping, Google My Maps...). Un aperçu sur la
+  carte permet de cocher les points à garder ; les doublons déjà enregistrés sont
+  détectés.
 - **Photos** : prendre une photo ou en importer plusieurs depuis la galerie
   pour chaque spot.
 - **Itinéraires GPS** : démarrer/arrêter un suivi, chaque session crée un

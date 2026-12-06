@@ -12,6 +12,58 @@ import 'package:caudy_comping/services/spot_import_service.dart';
 void main() {
   const service = SpotImportService();
 
+  group('Recherche OSM et nouvelles catégories', () {
+    test('devine une station essence depuis le nom', () {
+      expect(
+        SpotImportService.guessCategory(
+          'Aire de carburant Le Dévoluy',
+          SpotCategory.autre,
+        ),
+        SpotCategory.stationEssence,
+      );
+      expect(
+        SpotImportService.guessCategory(
+          'Station Essence du Lac Blanc',
+          SpotCategory.autre,
+        ),
+        SpotCategory.stationEssence,
+      );
+    });
+
+    test('devine un hôtel / auberge depuis le nom', () {
+      expect(
+        SpotImportService.guessCategory(
+          'Hôtel Le Lac Blanc',
+          SpotCategory.autre,
+        ),
+        SpotCategory.hotel,
+      );
+      expect(
+        SpotImportService.guessCategory('Auberge du Mont', SpotCategory.autre),
+        SpotCategory.hotel,
+      );
+    });
+
+    test('catégorise les tags OSM fuel et tourism hotel', () {
+      expect(
+        SpotImportService.categoryFromOsmTags({'amenity': 'fuel'}),
+        SpotCategory.stationEssence,
+      );
+      expect(
+        SpotImportService.categoryFromOsmTags({'tourism': 'hotel'}),
+        SpotCategory.hotel,
+      );
+      expect(
+        SpotImportService.categoryFromOsmTags({'tourism': 'hostel'}),
+        SpotCategory.hotel,
+      );
+      expect(
+        SpotImportService.categoryFromOsmTags({'amenity': 'fuel'}),
+        isNot(SpotCategory.camping),
+      );
+    });
+  });
+
   group('Fichier GPX', () {
     test('lit les waypoints et devine les catégories', () {
       const gpx = '''

@@ -40,7 +40,7 @@ class SpotImportService {
   const SpotImportService();
 
   static const String userAgent =
-      'CaudyComping/1.5.0 (import de spots OpenStreetMap)';
+      'CaudyComping/1.6.0 (import de spots OpenStreetMap)';
 
   static const Duration _httpTimeout = Duration(seconds: 20);
   static const Duration _overpassTimeout = Duration(seconds: 45);
@@ -71,6 +71,13 @@ class SpotImportService {
     SpotCategory.vue: [('tourism', 'viewpoint')],
     SpotCategory.feu: [('amenity', 'firepit'), ('amenity', 'bbq')],
     SpotCategory.bonSpot: [('tourism', 'picnic_site')],
+    SpotCategory.stationEssence: [('amenity', 'fuel')],
+    SpotCategory.hotel: [
+      ('tourism', 'hotel'),
+      ('tourism', 'hostel'),
+      ('tourism', 'apartment'),
+      ('tourism', 'guest_house'),
+    ],
   };
 
   /// Catégories proposées pour la recherche en ligne.
@@ -81,6 +88,8 @@ class SpotImportService {
     SpotCategory.vue,
     SpotCategory.feu,
     SpotCategory.bonSpot,
+    SpotCategory.stationEssence,
+    SpotCategory.hotel,
   ];
 
   // ------------------------------------------------------------- En ligne
@@ -323,6 +332,13 @@ class SpotImportService {
     if (tourism == 'viewpoint') return SpotCategory.vue;
     if (amenity == 'firepit' || amenity == 'bbq') return SpotCategory.feu;
     if (tourism == 'picnic_site') return SpotCategory.bonSpot;
+    if (amenity == 'fuel') return SpotCategory.stationEssence;
+    if (tourism == 'hotel' ||
+        tourism == 'hostel' ||
+        tourism == 'apartment' ||
+        tourism == 'guest_house') {
+      return SpotCategory.hotel;
+    }
     return SpotCategory.autre;
   }
 
@@ -897,6 +913,14 @@ class SpotImportService {
     }
     if (matches(r'\b(pique.?nique|picnic|aire de repos|rest area)\b')) {
       return SpotCategory.bonSpot;
+    }
+    if (matches(r'\b(essence|fuel|carburant|gasoil|diesel|super)\b')) {
+      return SpotCategory.stationEssence;
+    }
+    if (matches(
+      r'\b(h[oô]tel|hote|hotel|hotel\w*|auberge|auberges|hostel|guesthouse|guesthouses|chambre|chambredhote)\b',
+    )) {
+      return SpotCategory.hotel;
     }
     return fallback;
   }

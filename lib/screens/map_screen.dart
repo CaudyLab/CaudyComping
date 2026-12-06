@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
@@ -30,6 +33,12 @@ class _MapScreenState extends State<MapScreen> {
   bool _showVisited = true;
   MapStyle _style = MapStyle.plan;
 
+  /// Mode navigation : la carte suit en temps réel la position GPS.
+  bool _followMe = false;
+  StreamSubscription<Position>? _followSubscription;
+  LatLng? _followTarget;
+  final double _followZoom = 14;
+
   @override
   void initState() {
     super.initState();
@@ -40,13 +49,14 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void dispose() {
     context.read<MapFocus>().removeListener(_onFocus);
+    _followSubscription?.cancel();
     _mapController.dispose();
     super.dispose();
   }
 
   void _onFocus() {
     final target = context.read<MapFocus>().target;
-    if (target == null || !mounted) return;
+    if (target == null || _followMe || !mounted) return;
     _mapController.move(target, 14);
   }
 
@@ -70,6 +80,41 @@ class _MapScreenState extends State<MapScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// Active ou désactive le mode navigation : la carte suit la position GPS
+  /// en temps réel (comme un mode navigation dans un GPS).
+  Future<void> _toggleFollowMe() async {
+    if (_followMe) {
+      _followSubscription?.cancel();
+      _followSubscription = null;
+      if (mounted) setState(() => _followMe = false);
+      return;
+    }
+    final position = await context.read<LocationService>().currentPosition();
+    if (!mounted) return;
+    if (position == null) {
+      _snack('Position GPS indisponible pour le moment.');
+      return;
+    }
+    setState(() {
+      _followMe = true;
+      _followTarget = LatLng(position.latitude, position.longitude);
+      _center = _followTarget!;
+    });
+    _mapController.move(_followTarget!, _followZoom);
+    _followSubscription?.cancel();
+    _followSubscription = context
+        .read<LocationService>()
+        .positionStream()
+        .listen((position) {
+          if (!mounted) return;
+          setState(() {
+            _followTarget = LatLng(position.latitude, position.longitude);
+            _center = _followTarget!;
+          });
+          _mapController.move(_followTarget!, _followZoom);
+        });
+  }
+
   /// Ouvre l'import de points avec la zone visible comme point de départ.
   void _importSpots() {
     Navigator.push<void>(
@@ -90,7 +135,9 @@ class _MapScreenState extends State<MapScreen> {
         child: ListTile(
           leading: const CircleAvatar(child: Icon(Icons.add_location_alt)),
           title: const Text('Ajouter un spot ici'),
-          subtitle: Text(Geo.formatCoordinates(point.latitude, point.longitude)),
+          subtitle: Text(
+            Geo.formatCoordinates(point.latitude, point.longitude),
+          ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {
             Navigator.pop(sheetContext);
@@ -147,7 +194,10 @@ class _MapScreenState extends State<MapScreen> {
                       ],
                     ),
                     alignment: Alignment.center,
-                    child: Text(spot.category.emoji, style: const TextStyle(fontSize: 19)),
+                    child: Text(
+                      spot.category.emoji,
+                      style: const TextStyle(fontSize: 19),
+                    ),
                   ),
                   if (spot.isFavorite)
                     const Icon(Icons.star, size: 13, color: Colors.amber),
@@ -207,6 +257,9 @@ class _MapScreenState extends State<MapScreen> {
             maxZoom: 19,
             keepAlive: true,
             onTap: (_, point) => _onMapTap(point),
+            interactionOptions: _followMe
+                ? const InteractionOptions(flags: InteractiveFlag.none)
+                : const InteractionOptions(),
           ),
           children: [
             BaseTileLayer(style: _style),
@@ -296,9 +349,12 @@ class _MapScreenState extends State<MapScreen> {
               ),
               const SizedBox(height: 10),
               FloatingActionButton(
-                heroTag: 'my_location',
-                onPressed: () => _locateMe(),
-                child: const Icon(Icons.my_location),
+                heroTag: 'follow_me',
+                tooltip: _followMe
+                    ? 'Arrêter le suivi GPS'
+                    : 'Suivre ma position (mode navigation)',
+                onPressed: _toggleFollowMe,
+                child: Icon(_followMe ? Icons.navigation : Icons.my_location),
               ),
             ],
           ),

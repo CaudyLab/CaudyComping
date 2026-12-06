@@ -6,6 +6,8 @@ enum SpotCategory {
   pointEau("Point d'eau", '💧', 0xFF0288D1),
   vue('Vue / panorama', '🏔️', 0xFF6A1B9A),
   feu('Feu / repas', '🔥', 0xFFD84315),
+  stationEssence('Station essence', '⛽', 0xFF6D4C41),
+  hotel('Hôtel / auberge', '🏨', 0xFF7B1FA2),
   autre('Autre', '📍', 0xFF455A64);
 
   const SpotCategory(this.label, this.emoji, this.colorValue);
@@ -36,18 +38,18 @@ class SpotPhoto {
   });
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'spotId': spotId,
-        'fileName': fileName,
-        'createdAt': createdAt.millisecondsSinceEpoch,
-      };
+    'id': id,
+    'spotId': spotId,
+    'fileName': fileName,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+  };
 
   factory SpotPhoto.fromMap(Map<String, Object?> map) => SpotPhoto(
-        id: map['id'] as String,
-        spotId: map['spotId'] as String,
-        fileName: map['fileName'] as String,
-        createdAt: DateTime.fromMillisecondsSinceEpoch(map['createdAt'] as int),
-      );
+    id: map['id'] as String,
+    spotId: map['spotId'] as String,
+    fileName: map['fileName'] as String,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(map['createdAt'] as int),
+  );
 }
 
 /// Un lieu visité et sauvegardé (spot de camping, bon spot, point d'eau...).
@@ -103,16 +105,16 @@ class Spot {
   }
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'name': name,
-        'category': category.name,
-        'note': note,
-        'latitude': latitude,
-        'longitude': longitude,
-        'isFavorite': isFavorite ? 1 : 0,
-        'createdAt': createdAt.millisecondsSinceEpoch,
-        'visitedAt': visitedAt?.millisecondsSinceEpoch,
-      };
+    'id': id,
+    'name': name,
+    'category': category.name,
+    'note': note,
+    'latitude': latitude,
+    'longitude': longitude,
+    'isFavorite': isFavorite ? 1 : 0,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+    'visitedAt': visitedAt?.millisecondsSinceEpoch,
+  };
 
   factory Spot.fromMap(
     Map<String, Object?> map, [
