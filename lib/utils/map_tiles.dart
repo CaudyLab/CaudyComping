@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 
+import '../services/tile_cache.dart';
+
 /// Deux fonds de carte disponibles dans l'application.
 enum MapStyle {
   plan,
@@ -16,11 +18,27 @@ enum MapStyle {
     MapStyle.satellite => 'Esri, Maxar, Earthstar Geographics',
   };
 
+  String get urlTemplate => switch (this) {
+    MapStyle.plan => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    MapStyle.satellite =>
+      'https://server.arcgisonline.com/ArcGIS/rest/services/'
+          'World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  };
+
+  /// Taille moyenne observée d'une tuile, pour estimer un téléchargement.
+  int get averageTileBytes => switch (this) {
+    MapStyle.plan => 28 * 1024,
+    MapStyle.satellite => 55 * 1024,
+  };
+
   MapStyle get toggled =>
       this == MapStyle.plan ? MapStyle.satellite : MapStyle.plan;
 }
 
 /// Calque de tuiles OSM (plan) ou Esri World Imagery (satellite).
+///
+/// Les tuiles passent par le cache disque : une zone préalablement vue ou
+/// téléchargée reste disponible sans connexion.
 class BaseTileLayer extends StatelessWidget {
   const BaseTileLayer({super.key, required this.style});
 
@@ -28,19 +46,11 @@ class BaseTileLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (style == MapStyle.satellite) {
-      return TileLayer(
-        urlTemplate:
-            'https://server.arcgisonline.com/ArcGIS/rest/services/'
-            'World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        userAgentPackageName: 'com.caudy.caudycomping',
-        maxZoom: 19,
-      );
-    }
     return TileLayer(
-      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      urlTemplate: style.urlTemplate,
       userAgentPackageName: 'com.caudy.caudycomping',
       maxZoom: 19,
+      tileProvider: OfflineTileProvider(cache: TileCacheService.instance),
     );
   }
 }

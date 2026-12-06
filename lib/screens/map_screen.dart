@@ -8,6 +8,7 @@ import '../services/location_service.dart';
 import '../utils/geo.dart';
 import '../utils/map_tiles.dart';
 import 'add_spot_screen.dart';
+import 'offline_maps_screen.dart';
 import 'plan_itinerary_screen.dart';
 import 'spot_detail_screen.dart';
 
@@ -260,6 +261,18 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                 ),
                 child: const Icon(Icons.alt_route),
+              ),
+              const SizedBox(height: 10),
+              FloatingActionButton.small(
+                heroTag: 'offline_maps',
+                tooltip: 'Cartes hors-ligne',
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const OfflineMapsScreen(),
+                  ),
+                ),
+                child: const Icon(Icons.cloud_download_outlined),
               ),
               const SizedBox(height: 10),
               FloatingActionButton(

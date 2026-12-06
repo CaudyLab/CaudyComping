@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:latlong2/latlong.dart';
 
 /// Type d'itinéraire suivi.
@@ -6,6 +8,7 @@ enum ItineraryType {
   offroad('Off-road / 4x4', '🚙', 0xFFE65100, 25),
   route('Route / moto', '🏍️', 0xFF1565C0, 70),
   velo('Vélo', '🚵', 0xFF6A1B9A, 15),
+  transport('Transport', '🚌', 0xFF00838F, 35),
   autre('Autre', '🧭', 0xFF455A64, 5);
 
   const ItineraryType(
@@ -29,12 +32,18 @@ enum ItineraryType {
   bool get usesRouting =>
       this == ItineraryType.randonnee ||
       this == ItineraryType.velo ||
-      this == ItineraryType.route;
+      this == ItineraryType.route ||
+      this == ItineraryType.transport;
+
+  /// Le tracé est routier, mais les horaires bus/train ne sont pas fournis.
+  bool get isTransit => this == ItineraryType.transport;
 
   String get routingLabel => switch (this) {
         ItineraryType.randonnee => 'Routage piéton',
         ItineraryType.velo => 'Routage cyclable',
         ItineraryType.route => 'Routage routier',
+        ItineraryType.transport =>
+          'Tracé routier — horaires bus/train non inclus',
         ItineraryType.offroad => 'Tracé libre hors route',
         ItineraryType.autre => 'Tracé libre',
       };
@@ -94,6 +103,48 @@ class TrackPoint {
       );
 }
 
+/// Une instruction de navigation issue du calcul d'itinéraire.
+class RouteInstruction {
+  const RouteInstruction({
+    required this.instruction,
+    this.distanceMeters = 0,
+    this.duration = Duration.zero,
+    this.latitude,
+    this.longitude,
+  });
+
+  final String instruction;
+  final double distanceMeters;
+  final Duration duration;
+  final double? latitude;
+  final double? longitude;
+
+  LatLng? get location {
+    final lat = latitude;
+    final lon = longitude;
+    if (lat == null || lon == null) return null;
+    return LatLng(lat, lon);
+  }
+
+  Map<String, Object?> toMap() => {
+        'instruction': instruction,
+        'distance': distanceMeters,
+        'duration': duration.inSeconds,
+        if (latitude != null) 'lat': latitude,
+        if (longitude != null) 'lon': longitude,
+      };
+
+  factory RouteInstruction.fromMap(Map<String, Object?> map) {
+    return RouteInstruction(
+      instruction: (map['instruction'] as String?) ?? '',
+      distanceMeters: (map['distance'] as num?)?.toDouble() ?? 0,
+      duration: Duration(seconds: (map['duration'] as num?)?.round() ?? 0),
+      latitude: (map['lat'] as num?)?.toDouble(),
+      longitude: (map['lon'] as num?)?.toDouble(),
+    );
+  }
+}
+
 /// Un itinéraire complet (en-tête + ses points GPS).
 class Itinerary {
   final String id;
@@ -105,6 +156,12 @@ class Itinerary {
   final String note;
   final List<TrackPoint> points;
 
+  /// Feuille de route calculée (vide pour un tracé libre).
+  final List<RouteInstruction> instructions;
+
+  /// Vrai si le trajet revient à son point de départ.
+  final bool isLoop;
+
   const Itinerary({
     required this.id,
     required this.name,
@@ -114,6 +171,8 @@ class Itinerary {
     this.distanceMeters = 0,
     this.note = '',
     this.points = const [],
+    this.instructions = const [],
+    this.isLoop = false,
   });
 
   bool get isCompleted => endedAt != null;
@@ -146,6 +205,10 @@ class Itinerary {
         'endedAt': endedAt?.millisecondsSinceEpoch,
         'distance': distanceMeters,
         'note': note,
+        'steps': jsonEncode(
+          instructions.map((item) => item.toMap()).toList(),
+        ),
+        'isLoop': isLoop ? 1 : 0,
       };
 
   factory Itinerary.fromMap(
@@ -162,6 +225,22 @@ class Itinerary {
       distanceMeters: (map['distance'] as num?)?.toDouble() ?? 0,
       note: (map['note'] as String?) ?? '',
       points: points,
+      instructions: _decodeInstructions(map['steps']),
+      isLoop: (map['isLoop'] as num?)?.toInt() == 1,
     );
+  }
+
+  static List<RouteInstruction> _decodeInstructions(Object? raw) {
+    if (raw is! String || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return [
+        for (final item in decoded)
+          if (item is Map) RouteInstruction.fromMap(Map<String, Object?>.from(item)),
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 }

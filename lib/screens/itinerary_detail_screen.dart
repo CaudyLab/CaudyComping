@@ -123,7 +123,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           ),
         ),
       );
-      if (points.length > 1) {
+      if (points.length > 1 && !_itinerary.isLoop) {
         markers.add(
           Marker(
             point: points.last,
@@ -212,6 +212,17 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                           const SizedBox(width: 8),
                           const Chip(label: Text('OFF-ROAD')),
                         ],
+                        if (_itinerary.isLoop) ...[
+                          const SizedBox(width: 8),
+                          const Chip(
+                            avatar: Icon(Icons.loop, size: 16),
+                            label: Text('Boucle'),
+                          ),
+                        ],
+                        if (_itinerary.type.isTransit) ...[
+                          const SizedBox(width: 8),
+                          const Chip(label: Text('HORAIRES NON INCLUS')),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -255,6 +266,22 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                           ? 'En cours'
                           : dateFormat.format(_itinerary.endedAt!),
                     ),
+                    if (_itinerary.type.isTransit) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          'Le tracé suit les routes. Les horaires de bus et de '
+                          'train ne sont pas fournis : vérifiez-les auprès du '
+                          'transporteur.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
                     if (_itinerary.note.isNotEmpty) ...[
                       const SizedBox(height: 16),
                       Text(
@@ -263,6 +290,60 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(_itinerary.note),
+                    ],
+                    if (_itinerary.instructions.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      Text(
+                        'Feuille de route',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 8),
+                      for (var i = 0; i < _itinerary.instructions.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              CircleAvatar(
+                                radius: 12,
+                                backgroundColor: Theme.of(context)
+                                    .colorScheme
+                                    .primaryContainer,
+                                child: Text(
+                                  '${i + 1}',
+                                  style: const TextStyle(fontSize: 10),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _itinerary
+                                          .instructions[i].instruction,
+                                    ),
+                                    if (_itinerary
+                                            .instructions[i]
+                                            .distanceMeters >
+                                        0)
+                                      Text(
+                                        Geo.formatDistance(
+                                          _itinerary
+                                              .instructions[i]
+                                              .distanceMeters,
+                                        ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                     const SizedBox(height: 24),
                     FilledButton.icon(

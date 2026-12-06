@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/accessory.dart';
 import '../models/itinerary.dart';
+import '../models/offline_region.dart';
 import '../models/recipe.dart';
 import '../models/spot.dart';
 
@@ -22,7 +23,7 @@ class AppDatabase {
     final path = p.join(directory, 'caudy_comping.db');
     final db = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: (database, version) async {
         await database.execute('''
           CREATE TABLE spots (
@@ -54,7 +55,9 @@ class AppDatabase {
             startedAt INTEGER NOT NULL,
             endedAt INTEGER,
             distance REAL NOT NULL DEFAULT 0,
-            note TEXT NOT NULL DEFAULT ''
+            note TEXT NOT NULL DEFAULT '',
+            steps TEXT NOT NULL DEFAULT '',
+            isLoop INTEGER NOT NULL DEFAULT 0
           )
         ''');
         await database.execute('''
@@ -77,10 +80,15 @@ class AppDatabase {
           'CREATE INDEX idx_track_points_itinerary ON track_points(itineraryId, recordedAt)',
         );
         await _createSecondaryTables(database);
+        await _createOfflineRegionsTable(database);
       },
       onUpgrade: (database, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await _createSecondaryTables(database);
+        }
+        if (oldVersion < 3) {
+          await _addItineraryRouteColumns(database);
+          await _createOfflineRegionsTable(database);
         }
       },
     );
@@ -149,6 +157,43 @@ class AppDatabase {
     await database.execute(
       'CREATE INDEX IF NOT EXISTS idx_recipe_products_recipe ON recipe_products(recipeId, position)',
     );
+  }
+
+  /// Colonnes ajoutées en v3 : feuille de route et boucle.
+  static Future<void> _addItineraryRouteColumns(Database database) async {
+    final columns = await database.rawQuery('PRAGMA table_info(itineraries)');
+    final names = columns.map((row) => row['name']).whereType<String>().toSet();
+    if (!names.contains('steps')) {
+      await database.execute(
+        "ALTER TABLE itineraries ADD COLUMN steps TEXT NOT NULL DEFAULT ''",
+      );
+    }
+    if (!names.contains('isLoop')) {
+      await database.execute(
+        'ALTER TABLE itineraries ADD COLUMN isLoop INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+  }
+
+  /// Zones de carte disponibles hors-ligne.
+  static Future<void> _createOfflineRegionsTable(Database database) async {
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS offline_regions (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        south REAL NOT NULL,
+        west REAL NOT NULL,
+        north REAL NOT NULL,
+        east REAL NOT NULL,
+        minZoom INTEGER NOT NULL,
+        maxZoom INTEGER NOT NULL,
+        includesPlan INTEGER NOT NULL DEFAULT 1,
+        includesSatellite INTEGER NOT NULL DEFAULT 1,
+        tileCount INTEGER NOT NULL DEFAULT 0,
+        bytes INTEGER NOT NULL DEFAULT 0,
+        createdAt INTEGER NOT NULL
+      )
+    ''');
   }
 
   Future<void> close() async {
@@ -510,6 +555,28 @@ class AppDatabase {
   Future<void> deleteAccessory(String id) async {
     final db = await _db;
     await db.delete('accessories', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ------------------------------------------------- Cartes hors-ligne
+
+  Future<List<OfflineRegion>> getOfflineRegions() async {
+    final db = await _db;
+    final rows = await db.query('offline_regions', orderBy: 'createdAt DESC');
+    return rows.map(OfflineRegion.fromMap).toList();
+  }
+
+  Future<void> insertOfflineRegion(OfflineRegion region) async {
+    final db = await _db;
+    await db.insert(
+      'offline_regions',
+      region.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteOfflineRegion(String id) async {
+    final db = await _db;
+    await db.delete('offline_regions', where: 'id = ?', whereArgs: [id]);
   }
 
   // --------------------------------------------------------------- Profil

@@ -157,6 +157,8 @@ class ItinerariesProvider extends ChangeNotifier {
     required ItineraryType type,
     required List<LatLng> points,
     String note = '',
+    List<RouteInstruction> instructions = const [],
+    bool isLoop = false,
   }) async {
     final now = DateTime.now();
     final id = _uuid.v4();
@@ -203,6 +205,8 @@ class ItinerariesProvider extends ChangeNotifier {
       distanceMeters: distance,
       note: note,
       points: trackPoints,
+      instructions: instructions,
+      isLoop: isLoop,
     );
 
     await _db.insertItinerary(itinerary);
@@ -226,6 +230,8 @@ class ItinerariesProvider extends ChangeNotifier {
       distanceMeters: itinerary.distanceMeters,
       note: note,
       points: itinerary.points,
+      instructions: itinerary.instructions,
+      isLoop: itinerary.isLoop,
     );
     await _db.updateItinerary(updated);
     await load();

@@ -9,12 +9,14 @@ import '../services/location_service.dart';
 import '../services/routing_service.dart';
 import '../utils/geo.dart';
 import '../utils/map_tiles.dart';
+import '../utils/route_optimizer.dart';
 import 'itinerary_detail_screen.dart';
 
 /// Création d'un itinéraire en plaçant des étapes sur la carte.
 ///
-/// Le tracé suit le réseau (piéton, vélo, routier) selon le mode choisi, ou
-/// relie directement les étapes pour l'off-road et le mode libre.
+/// Le tracé suit le réseau (piéton, vélo, routier, transport) selon le mode
+/// choisi, ou relie directement les étapes pour l'off-road et le mode libre.
+/// Une boucle revient au départ et son ordre peut être optimisé.
 class PlanItineraryScreen extends StatefulWidget {
   const PlanItineraryScreen({
     super.key,
@@ -38,10 +40,16 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
 
   final List<LatLng> _waypoints = <LatLng>[];
   List<LatLng> _route = <LatLng>[];
+  List<RouteInstruction> _instructions = const [];
   bool _routed = false;
+  bool _loop = false;
+  bool _optimized = false;
   bool _computing = false;
   bool _saving = false;
   String? _error;
+  String? _notice;
+  double _routeDistance = 0;
+  Duration _routeDuration = Duration.zero;
   int _requestId = 0;
 
   @override
@@ -67,33 +75,56 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
     _mapController.move(_center, 13);
   }
 
-  double get _distanceMeters {
+  /// Étapes envoyées au moteur : on referme la boucle sur le départ.
+  List<LatLng> get _requestWaypoints {
+    if (_loop && _waypoints.length >= 2) {
+      return [..._waypoints, _waypoints.first];
+    }
+    return List<LatLng>.of(_waypoints);
+  }
+
+  double _geometryDistance(List<LatLng> points) {
     var total = 0.0;
-    for (var i = 1; i < _route.length; i++) {
+    for (var i = 1; i < points.length; i++) {
       total += Geo.distanceMeters(
-        _route[i - 1].latitude,
-        _route[i - 1].longitude,
-        _route[i].latitude,
-        _route[i].longitude,
+        points[i - 1].latitude,
+        points[i - 1].longitude,
+        points[i].latitude,
+        points[i].longitude,
       );
     }
     return total;
   }
 
+  double get _distanceMeters {
+    if (_routed && _routeDistance > 0) return _routeDistance;
+    return _geometryDistance(_route);
+  }
+
   Duration get _estimatedDuration {
-    if (_distanceMeters <= 0) return Duration.zero;
+    final distance = _distanceMeters;
+    if (distance <= 0) return Duration.zero;
     final metersPerSecond = _type.estimatedSpeedKmh * 1000 / 3600;
-    return Duration(seconds: (_distanceMeters / metersPerSecond).round());
+    return Duration(seconds: (distance / metersPerSecond).round());
+  }
+
+  Duration get _displayDuration {
+    if (_routed && _routeDuration > Duration.zero) return _routeDuration;
+    return _estimatedDuration;
   }
 
   Future<void> _refreshRoute() async {
     final requestId = ++_requestId;
-    if (_waypoints.length < 2 || !_routing.usesRouting(_type)) {
+    final waypoints = _requestWaypoints;
+    if (waypoints.length < 2 || !_routing.usesRouting(_type)) {
       setState(() {
-        _route = List<LatLng>.of(_waypoints);
+        _route = waypoints;
         _routed = false;
         _computing = false;
         _error = null;
+        _instructions = const [];
+        _routeDuration = Duration.zero;
+        _routeDistance = 0;
       });
       return;
     }
@@ -104,13 +135,16 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
     });
     final result = await _routing.route(
       type: _type,
-      waypoints: List<LatLng>.of(_waypoints),
+      waypoints: waypoints,
     );
     if (!mounted || requestId != _requestId) return;
     setState(() {
       _route = result.points;
       _routed = result.routed;
       _computing = false;
+      _instructions = result.instructions;
+      _routeDuration = result.duration;
+      _routeDistance = result.distanceMeters;
       if (!result.routed) {
         _error =
             'Routage indisponible : les étapes sont reliées en ligne '
@@ -120,19 +154,31 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
   }
 
   void _addWaypoint(LatLng point) {
-    setState(() => _waypoints.add(point));
+    setState(() {
+      _waypoints.add(point);
+      _optimized = false;
+      _notice = null;
+    });
     _refreshRoute();
   }
 
   void _undo() {
     if (_waypoints.isEmpty) return;
-    setState(() => _waypoints.removeLast());
+    setState(() {
+      _waypoints.removeLast();
+      _optimized = false;
+      _notice = null;
+    });
     _refreshRoute();
   }
 
   void _clear() {
     if (_waypoints.isEmpty) return;
-    setState(() => _waypoints.clear());
+    setState(() {
+      _waypoints.clear();
+      _optimized = false;
+      _notice = null;
+    });
     _refreshRoute();
   }
 
@@ -142,10 +188,46 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
     await _refreshRoute();
   }
 
+  Future<void> _setLoop(bool value) async {
+    setState(() {
+      _loop = value;
+      _optimized = false;
+      _notice = null;
+    });
+    await _refreshRoute();
+  }
+
+  Future<void> _optimizeOrder() async {
+    if (_waypoints.length < 3) {
+      setState(() {
+        _error =
+            'Ajoutez au moins trois étapes pour optimiser l\'ordre du trajet.';
+      });
+      return;
+    }
+    final before = RouteOptimizer.tourLength(_waypoints, loop: _loop);
+    final optimized = RouteOptimizer.optimise(_waypoints, loop: _loop);
+    final after = RouteOptimizer.tourLength(optimized, loop: _loop);
+    setState(() {
+      _waypoints
+        ..clear()
+        ..addAll(optimized);
+      _optimized = true;
+      _error = null;
+      _notice = after + 0.5 < before
+          ? 'Ordre optimisé : ${Geo.formatDistance(before)} → '
+              '${Geo.formatDistance(after)}.'
+          : 'L\'ordre actuel est déjà le plus court.';
+    });
+    await _refreshRoute();
+  }
+
   Future<void> _save() async {
     if (_route.length < 2) {
       setState(() {
-        _error = 'Ajoutez au moins deux étapes sur la carte.';
+        _error = _loop && _waypoints.length < 2
+            ? 'Une boucle nécessite au moins deux étapes.'
+            : 'Ajoutez au moins deux étapes sur la carte.';
       });
       return;
     }
@@ -154,14 +236,20 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
       _error = null;
     });
     try {
+      final noteParts = <String>[
+        if (_routed)
+          'Itinéraire ${_type.label.toLowerCase()} calculé sur le réseau.',
+        if (_loop) 'Boucle : retour au point de départ.',
+        if (_optimized) 'Ordre des étapes optimisé.',
+        if (_type.isTransit) 'Horaires bus/train non inclus.',
+      ];
       final itinerary = await context.read<ItinerariesProvider>().createPlanned(
         name: _nameController.text,
         type: _type,
         points: _route,
-        note: _routed
-            ? 'Itinéraire ${_type.label.toLowerCase()} calculé sur le '
-                  'réseau.'
-            : '',
+        note: noteParts.join(' '),
+        instructions: _routed ? _instructions : const [],
+        isLoop: _loop,
       );
       if (!mounted) return;
       Navigator.pushReplacement<void, void>(
@@ -177,6 +265,63 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
         _error = 'Impossible d\'enregistrer le trajet : $e';
       });
     }
+  }
+
+  void _showInstructions() {
+    if (_instructions.isEmpty) return;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: FractionallySizedBox(
+          heightFactor: 0.7,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                child: Text(
+                  'Feuille de route',
+                  style: Theme.of(sheetContext).textTheme.titleMedium,
+                ),
+              ),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  itemCount: _instructions.length,
+                  separatorBuilder: (_, _) => const Divider(height: 10),
+                  itemBuilder: (context, index) {
+                    final step = _instructions[index];
+                    final details = <String>[
+                      if (step.distanceMeters > 0)
+                        Geo.formatDistance(step.distanceMeters),
+                      if (step.duration > Duration.zero)
+                        Geo.formatDuration(step.duration),
+                    ];
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        radius: 14,
+                        backgroundColor:
+                            Theme.of(context).colorScheme.primaryContainer,
+                        child: Text(
+                          '${index + 1}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      title: Text(step.instruction),
+                      subtitle: details.isEmpty ? null : Text(details.join(' • ')),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -295,7 +440,7 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
             child: SafeArea(
               top: false,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 340),
+                constraints: const BoxConstraints(maxHeight: 430),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                   child: Column(
@@ -353,7 +498,7 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
                           ),
                           _Metric(
                             icon: Icons.schedule,
-                            value: Geo.formatDuration(_estimatedDuration),
+                            value: Geo.formatDuration(_displayDuration),
                             label: 'Durée est.',
                           ),
                           _Metric(
@@ -364,11 +509,112 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        _type.routingLabel,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _type.routingLabel,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                          if (_instructions.isNotEmpty)
+                            TextButton.icon(
+                              onPressed: _showInstructions,
+                              icon: const Icon(Icons.list_alt, size: 18),
+                              label: Text(
+                                'Feuille de route (${_instructions.length})',
+                              ),
+                            ),
+                        ],
                       ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        value: _loop,
+                        onChanged: _setLoop,
+                        secondary: const Icon(Icons.loop),
+                        title: const Text('Boucle'),
+                        subtitle: const Text('Revenir au point de départ'),
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed:
+                                  _waypoints.length < 3 ? null : _optimizeOrder,
+                              icon: const Icon(Icons.auto_awesome, size: 18),
+                              label: const Text('Optimiser l\'ordre'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _waypoints.isEmpty ? null : _undo,
+                              icon: const Icon(Icons.undo, size: 18),
+                              label: const Text('Annuler'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton.outlined(
+                            onPressed: _waypoints.isEmpty ? null : _clear,
+                            tooltip: 'Effacer les étapes',
+                            icon: const Icon(Icons.layers_clear, size: 18),
+                          ),
+                        ],
+                      ),
+                      if (_type.isTransit) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.blue.shade50,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.info_outline,
+                                color: Color(0xFF00838F),
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Le tracé suit les routes. Les horaires de '
+                                  'bus et de train ne sont pas inclus.',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (_notice != null) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.green.shade50,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.check_circle_outline,
+                                color: Colors.green,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _notice!,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       if (_error != null) ...[
                         const SizedBox(height: 8),
                         Container(
@@ -396,26 +642,6 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
                         ),
                       ],
                       const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _waypoints.isEmpty ? null : _undo,
-                              icon: const Icon(Icons.undo, size: 18),
-                              label: const Text('Annuler'),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _waypoints.isEmpty ? null : _clear,
-                              icon: const Icon(Icons.layers_clear, size: 18),
-                              label: const Text('Effacer'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
                       FilledButton.icon(
                         onPressed: _saving || _computing ? null : _save,
                         icon: _saving

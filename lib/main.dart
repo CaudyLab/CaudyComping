@@ -5,13 +5,21 @@ import 'data/database.dart';
 import 'providers/accessories_provider.dart';
 import 'providers/app_state.dart';
 import 'providers/auth_provider.dart';
+import 'providers/offline_maps_provider.dart';
 import 'providers/recipes_provider.dart';
 import 'screens/splash_screen.dart';
 import 'services/location_service.dart';
 import 'services/photo_service.dart';
+import 'services/tile_cache.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Prépare le cache disque des tuiles pour la carte hors-ligne.
+  try {
+    await TileCacheService.instance.initialize();
+  } catch (_) {
+    // Sans cache disque, la carte reste utilisable en ligne.
+  }
   runApp(const CaudyApp());
 }
 
@@ -47,6 +55,10 @@ class CaudyApp extends StatelessWidget {
         ChangeNotifierProvider<AccessoriesProvider>(
           create: (context) =>
               AccessoriesProvider(context.read<AppDatabase>())..load(),
+        ),
+        ChangeNotifierProvider<OfflineMapsProvider>(
+          create: (context) =>
+              OfflineMapsProvider(context.read<AppDatabase>())..load(),
         ),
         ChangeNotifierProvider<TrackingProvider>(
           create: (context) => TrackingProvider(
