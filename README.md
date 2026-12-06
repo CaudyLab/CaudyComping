@@ -13,6 +13,12 @@ restent sur le téléphone.
   profil si le mot de passe est oublié.
 - **Spots** : enregistrer un lieu (camping, bivouac, bon spot, point d'eau,
   panorama, feu/repas, autre) avec nom, note et position GPS.
+- **Import de points** : récupérer les campings, bivouacs, points d'eau,
+  panoramas et aires de pique-nique d'**OpenStreetMap** par région, zone
+  affichée ou rayon autour de la position, ou importer un fichier **GPX, KML,
+  GeoJSON ou CSV** exporté par une autre application (Trace 4x4, appli de
+  camping, Google My Maps...). Un aperçu sur la carte permet de cocher les
+  points à garder ; les doublons déjà enregistrés sont détectés.
 - **Photos** : prendre une photo ou en importer plusieurs depuis la galerie
   pour chaque spot.
 - **Itinéraires GPS** : démarrer/arrêter un suivi, chaque session crée un
@@ -37,8 +43,11 @@ restent sur le téléphone.
 - `flutter_map` + OpenStreetMap / Esri World Imagery (aucune clé API)
 - `geolocator` (GPS et permissions)
 - Routage OSRM public FOSSGIS pour les modes piéton, vélo et routier
-- `sqflite` (base locale SQLite, version 2)
+- API publiques OpenStreetMap (Overpass pour les points, Nominatim pour la
+  recherche de région) — aucune clé API
+- `sqflite` (base locale SQLite, version 3)
 - `image_picker` + stockage privé des photos
+- `file_picker` + `xml` pour l'import GPX/KML/GeoJSON/CSV
 - `crypto` (condensat du mot de passe local)
 - `url_launcher` (liens d'achat des accessoires)
 - `provider` (état applicatif)
@@ -80,7 +89,10 @@ builder dev flutter --ipa "<chemin-absolu>\dist\caudy-comping-ios.ipa"
 - Le suivi GPS fonctionne lorsque l'application est ouverte. Un service
   d'arrière-plan dédié pourra être ajouté ensuite (`flutter_background_service`
   ou foreground service Android).
-- Les tuiles OpenStreetMap, la vue satellite et le calcul d'itinéraire
-  nécessitent une connexion réseau ; le cache hors-ligne des cartes n'est pas
-  encore activé. Si le routage échoue, les étapes sont reliées en ligne directe
-  pour rester utilisables.
+- L'import en ligne et la recherche de région nécessitent une connexion ; les
+  serveurs publics OpenStreetMap limitent les requêtes répétées (préférer la
+  zone affichée ou un rayon raisonnable). Les spots importés sont ensuite
+  enregistrés dans la base locale et consultables hors-ligne.
+- Le fond de carte et son cache hors-ligne se téléchargent depuis l'écran
+  « Cartes hors-ligne » ; si le calcul d'itinéraire échoue, les étapes sont
+  reliées en ligne directe pour rester utilisables.

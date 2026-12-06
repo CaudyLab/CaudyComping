@@ -6,6 +6,7 @@ import '../models/spot.dart';
 import '../providers/app_state.dart';
 import '../utils/geo.dart';
 import 'add_spot_screen.dart';
+import 'import_spots_screen.dart';
 import 'spot_detail_screen.dart';
 
 class SpotsScreen extends StatefulWidget {
@@ -32,6 +33,13 @@ class _SpotsScreenState extends State<SpotsScreen> {
     );
   }
 
+  Future<void> _importSpots() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const ImportSpotsScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<SpotsProvider>();
@@ -46,7 +54,16 @@ class _SpotsScreenState extends State<SpotsScreen> {
     }).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Spots sauvegardés')),
+      appBar: AppBar(
+        title: const Text('Spots sauvegardés'),
+        actions: [
+          IconButton(
+            tooltip: 'Importer des points',
+            onPressed: _importSpots,
+            icon: const Icon(Icons.download_for_offline_outlined),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
@@ -96,7 +113,7 @@ class _SpotsScreenState extends State<SpotsScreen> {
                 : provider.error != null
                     ? Center(child: Text(provider.error!))
                     : spots.isEmpty
-                        ? _EmptyState(onAdd: _addSpot)
+                        ? _EmptyState(onAdd: _addSpot, onImport: _importSpots)
                         : RefreshIndicator(
                             onRefresh: provider.load,
                             child: ListView.separated(
@@ -167,9 +184,10 @@ class _SpotsScreenState extends State<SpotsScreen> {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.onAdd});
+  const _EmptyState({required this.onAdd, required this.onImport});
 
   final VoidCallback onAdd;
+  final VoidCallback onImport;
 
   @override
   Widget build(BuildContext context) {
@@ -199,6 +217,12 @@ class _EmptyState extends StatelessWidget {
               onPressed: onAdd,
               icon: const Icon(Icons.add),
               label: const Text('Ajouter un spot'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: onImport,
+              icon: const Icon(Icons.download_for_offline_outlined),
+              label: const Text('Importer des points'),
             ),
           ],
         ),

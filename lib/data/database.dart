@@ -228,6 +228,21 @@ class AppDatabase {
     );
   }
 
+  /// Enregistre plusieurs spots en une seule transaction.
+  Future<void> insertSpots(List<Spot> spots) async {
+    if (spots.isEmpty) return;
+    final db = await _db;
+    final batch = db.batch();
+    for (final spot in spots) {
+      batch.insert(
+        'spots',
+        spot.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<void> updateSpot(Spot spot) async {
     final db = await _db;
     await db.update(

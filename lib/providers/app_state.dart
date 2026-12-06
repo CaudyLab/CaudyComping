@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/database.dart';
+import '../models/imported_spot.dart';
 import '../models/itinerary.dart';
 import '../models/spot.dart';
 import '../services/location_service.dart';
@@ -96,6 +97,48 @@ class SpotsProvider extends ChangeNotifier {
   Future<void> toggleFavorite(Spot spot) async {
     await _db.updateSpot(spot.copyWith(isFavorite: !spot.isFavorite));
     await load();
+  }
+
+  /// Enregistre une sélection de points importés.
+  ///
+  /// Les doublons (même endroit et même catégorie, ou même nom) sont ignorés.
+  Future<SpotImportSummary> importSpots(
+    List<ImportedSpot> candidates,
+  ) async {
+    if (candidates.isEmpty) {
+      return const SpotImportSummary(added: 0, duplicates: 0);
+    }
+    final now = DateTime.now();
+    final known = List<Spot>.of(_spots);
+    final accepted = <Spot>[];
+    var duplicates = 0;
+    for (final candidate in candidates) {
+      if (known.any(candidate.looksLikeSamePlace)) {
+        duplicates++;
+        continue;
+      }
+      final spot = Spot(
+        id: _uuid.v4(),
+        name: candidate.name,
+        category: candidate.category,
+        note: candidate.note,
+        latitude: candidate.latitude,
+        longitude: candidate.longitude,
+        isFavorite: false,
+        createdAt: now,
+        visitedAt: null,
+      );
+      known.add(spot);
+      accepted.add(spot);
+    }
+    if (accepted.isNotEmpty) {
+      await _db.insertSpots(accepted);
+      await load();
+    }
+    return SpotImportSummary(
+      added: accepted.length,
+      duplicates: duplicates,
+    );
   }
 
   Future<void> addPhotos(Spot spot, List<String> files) async {

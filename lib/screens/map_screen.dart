@@ -8,6 +8,7 @@ import '../services/location_service.dart';
 import '../utils/geo.dart';
 import '../utils/map_tiles.dart';
 import 'add_spot_screen.dart';
+import 'import_spots_screen.dart';
 import 'offline_maps_screen.dart';
 import 'plan_itinerary_screen.dart';
 import 'spot_detail_screen.dart';
@@ -67,6 +68,18 @@ class _MapScreenState extends State<MapScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Ouvre l'import de points avec la zone visible comme point de départ.
+  void _importSpots() {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ImportSpotsScreen(
+          initialBounds: _mapController.camera.visibleBounds,
+        ),
+      ),
+    );
   }
 
   void _onMapTap(LatLng point) {
@@ -273,6 +286,13 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                 ),
                 child: const Icon(Icons.cloud_download_outlined),
+              ),
+              const SizedBox(height: 10),
+              FloatingActionButton.small(
+                heroTag: 'import_spots',
+                tooltip: 'Importer des points (OSM, GPX...)',
+                onPressed: _importSpots,
+                child: const Icon(Icons.download_for_offline_outlined),
               ),
               const SizedBox(height: 10),
               FloatingActionButton(

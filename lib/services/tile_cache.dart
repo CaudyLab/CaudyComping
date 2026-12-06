@@ -22,7 +22,7 @@ class TileCacheService {
   static final TileCacheService instance = TileCacheService._();
 
   static const String userAgent =
-      'CaudyComping/1.3.0 (application camping hors-ligne)';
+      'CaudyComping/1.4.0 (application camping hors-ligne)';
 
   final Map<String, Future<Uint8List?>> _inFlight =
       <String, Future<Uint8List?>>{};
