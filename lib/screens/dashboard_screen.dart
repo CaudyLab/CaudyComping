@@ -5,18 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/recipe.dart';
-import '../providers/app_state.dart';
 import '../providers/auth_provider.dart';
-import '../providers/recipes_provider.dart';
 import '../services/location_service.dart';
 import '../services/photo_service.dart';
-import '../widgets/local_photo.dart';
 import '../widgets/profile_action.dart';
-import 'map_screen.dart';
-import 'recipes_screen.dart';
 import 'tracking_screen.dart';
-import 'itineraries_screen.dart';
 
 /// Écran d'accueil repensé : fond plein écran + widgets flottants + galerie accessible par glisser.
 class DashboardScreen extends StatefulWidget {
@@ -28,7 +21,8 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> with TickerProviderStateMixin {
+class _DashboardScreenState extends State<DashboardScreen>
+    with TickerProviderStateMixin {
   // Configuration du fond d'écran
   String? _customBackgroundPath;
   bool _showWidgetGallery = false;
@@ -91,12 +85,15 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
 
   void _resetBackground() {
     setState(() => _customBackgroundPath = null);
-    SharedPreferences.getInstance().then((p) => p.remove('dashboard_background'));
+    SharedPreferences.getInstance().then(
+      (p) => p.remove('dashboard_background'),
+    );
   }
 
   void _onGalleryDragUpdate(DragUpdateDetails details) {
     setState(() {
-      _galleryDragProgress = (_galleryDragProgress - details.primaryDelta! / 300).clamp(0.0, 1.0);
+      _galleryDragProgress =
+          (_galleryDragProgress - details.primaryDelta! / 300).clamp(0.0, 1.0);
     });
   }
 
@@ -174,7 +171,9 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                             _DraggableWidget(
                               key: const ValueKey('weather'),
                               initialPosition: _widgetPositions['weather']!,
-                              onPositionChanged: (pos) => setState(() => _widgetPositions['weather'] = pos),
+                              onPositionChanged: (pos) => setState(
+                                () => _widgetPositions['weather'] = pos,
+                              ),
                               onRemove: () => _removeWidget('weather'),
                               child: const _CompactWeatherWidget(),
                             ),
@@ -184,9 +183,13 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                             _DraggableWidget(
                               key: const ValueKey('actions'),
                               initialPosition: _widgetPositions['actions']!,
-                              onPositionChanged: (pos) => setState(() => _widgetPositions['actions'] = pos),
+                              onPositionChanged: (pos) => setState(
+                                () => _widgetPositions['actions'] = pos,
+                              ),
                               onRemove: () => _removeWidget('actions'),
-                              child: _ActionButtonsWidget(onNavigate: widget.onNavigate),
+                              child: _ActionButtonsWidget(
+                                onNavigate: widget.onNavigate,
+                              ),
                             ),
                         ],
                       ),
@@ -206,7 +209,9 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
           AnimatedBuilder(
             animation: _galleryAnimation,
             builder: (context, child) {
-              if (!_showWidgetGallery && _galleryAnimation.value == 0) return const SizedBox.shrink();
+              if (!_showWidgetGallery && _galleryAnimation.value == 0) {
+                return const SizedBox.shrink();
+              }
               return _buildWidgetGallery();
             },
           ),
@@ -219,8 +224,11 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
               heroTag: 'change_bg',
               onPressed: _pickBackgroundImage,
               backgroundColor: theme.colorScheme.primaryContainer,
-              child: Icon(Icons.wallpaper, color: theme.colorScheme.onPrimaryContainer),
               tooltip: 'Changer le fond d\'écran',
+              child: Icon(
+                Icons.wallpaper,
+                color: theme.colorScheme.onPrimaryContainer,
+              ),
             ),
           ),
         ],
@@ -244,7 +252,8 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
         'assets/images/splash.jpg',
         fit: BoxFit.cover,
         alignment: const Alignment(0, -0.15),
-        errorBuilder: (_, __, ___) => Container(color: theme.colorScheme.primaryContainer),
+        errorBuilder: (_, _, _) =>
+            Container(color: Theme.of(context).colorScheme.primaryContainer),
       ),
     );
   }
@@ -269,7 +278,10 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.9),
                         borderRadius: BorderRadius.circular(100),
@@ -291,7 +303,13 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.4,
                         color: Colors.white,
-                        shadows: [const Shadow(color: Colors.black45, blurRadius: 4, offset: Offset(0, 2))],
+                        shadows: [
+                          const Shadow(
+                            color: Colors.black45,
+                            blurRadius: 4,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -422,11 +440,26 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                       children: [
                         Text(
                           'Galerie de widgets',
-                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                        IconButton(
-                          onPressed: _closeGallery,
-                          icon: const Icon(Icons.close),
+                        Row(
+                          children: [
+                            if (_customBackgroundPath != null)
+                              IconButton(
+                                onPressed: () {
+                                  _resetBackground();
+                                  _closeGallery();
+                                },
+                                tooltip: 'Réinitialiser le fond',
+                                icon: const Icon(Icons.restart_alt),
+                              ),
+                            IconButton(
+                              onPressed: _closeGallery,
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -453,7 +486,9 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
                     const SizedBox(height: 8),
                     Text(
                       'Appuyez longuement sur un widget pour le déplacer',
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.outline,
+                      ),
                     ),
                   ],
                 ),
@@ -470,17 +505,38 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
     final moment = hour < 6
         ? 'Bonne nuit'
         : hour < 12
-            ? 'Bonjour'
-            : hour < 18
-                ? 'Bon après-midi'
-                : 'Bonsoir';
+        ? 'Bonjour'
+        : hour < 18
+        ? 'Bon après-midi'
+        : 'Bonsoir';
     if (name == null || name.trim().isEmpty) return moment;
     return '$moment, ${name.trim().split(RegExp(r'\s+')).first}';
   }
 
   String _dateLabel() {
-    const weekdays = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
-    const months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    const weekdays = [
+      'lundi',
+      'mardi',
+      'mercredi',
+      'jeudi',
+      'vendredi',
+      'samedi',
+      'dimanche',
+    ];
+    const months = [
+      'janvier',
+      'février',
+      'mars',
+      'avril',
+      'mai',
+      'juin',
+      'juillet',
+      'août',
+      'septembre',
+      'octobre',
+      'novembre',
+      'décembre',
+    ];
     final now = DateTime.now();
     return '${weekdays[now.weekday - 1]} ${now.day} ${months[now.month - 1]}';
   }
@@ -489,6 +545,7 @@ class _DashboardScreenState extends State<DashboardScreen> with TickerProviderSt
 // ========== WIDGET DRAGGABLE ==========
 class _DraggableWidget extends StatefulWidget {
   const _DraggableWidget({
+    super.key,
     required this.initialPosition,
     required this.onPositionChanged,
     required this.onRemove,
@@ -577,14 +634,24 @@ class _CompactWeatherWidget extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.cloud_outlined, size: 20, color: Color(0xFF0288D1)),
+              const Icon(
+                Icons.cloud_outlined,
+                size: 20,
+                color: Color(0xFF0288D1),
+              ),
               const SizedBox(width: 8),
               Text(
                 'Météo de la semaine',
-                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const Spacer(),
-              Icon(Icons.drag_handle, size: 18, color: theme.colorScheme.outline),
+              Icon(
+                Icons.drag_handle,
+                size: 18,
+                color: theme.colorScheme.outline,
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -636,18 +703,26 @@ class _WeatherWidgetCompactState extends State<WeatherWidgetCompact> {
       final daily = (data['daily'] as Map?) ?? {};
       final times = (daily['time'] as List?)?.cast<String>() ?? [];
       final codes = (daily['weathercode'] as List?)?.cast<int>() ?? [];
-      final maxes = (daily['temperature_2m_max'] as List?)?.cast<double>() ?? [];
+      final maxes =
+          (daily['temperature_2m_max'] as List?)?.cast<double>() ?? [];
       final mins = (daily['temperature_2m_min'] as List?)?.cast<double>() ?? [];
       final days = <_WeatherDayCompact>[];
       for (var i = 0; i < 7 && i < times.length; i++) {
-        days.add(_WeatherDayCompact(
-          date: times[i],
-          code: codes.isNotEmpty ? codes[i] : 0,
-          maxTemp: maxes.isNotEmpty ? maxes[i] : 0,
-          minTemp: mins.isNotEmpty ? mins[i] : 0,
-        ));
+        days.add(
+          _WeatherDayCompact(
+            date: times[i],
+            code: codes.isNotEmpty ? codes[i] : 0,
+            maxTemp: maxes.isNotEmpty ? maxes[i] : 0,
+            minTemp: mins.isNotEmpty ? mins[i] : 0,
+          ),
+        );
       }
-      if (mounted) setState(() { _days = days; _loading = false; });
+      if (mounted) {
+        setState(() {
+          _days = days;
+          _loading = false;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -655,8 +730,17 @@ class _WeatherWidgetCompactState extends State<WeatherWidgetCompact> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: SizedBox(height: 40, child: CircularProgressIndicator(strokeWidth: 2)));
-    if (_days.isEmpty) return const Text('Météo indisponible', style: TextStyle(fontSize: 12));
+    if (_loading) {
+      return const Center(
+        child: SizedBox(
+          height: 40,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    if (_days.isEmpty) {
+      return const Text('Météo indisponible', style: TextStyle(fontSize: 12));
+    }
 
     return SizedBox(
       height: 60,
@@ -671,7 +755,12 @@ class _WeatherWidgetCompactState extends State<WeatherWidgetCompact> {
 }
 
 class _WeatherDayCompact {
-  const _WeatherDayCompact({required this.date, required this.code, required this.maxTemp, required this.minTemp});
+  const _WeatherDayCompact({
+    required this.date,
+    required this.code,
+    required this.maxTemp,
+    required this.minTemp,
+  });
   final String date;
   final int code;
   final double maxTemp;
@@ -691,15 +780,40 @@ class _WeatherDayCompact {
 
   String get icon {
     switch (code) {
-      case 0: return '☀️';
-      case 1: return '🌤️';
-      case 2: return '⛅';
-      case 3: return '☁️';
-      case 45: case 48: return '🌫️';
-      case 51: case 53: case 55: case 56: case 57: case 61: case 63: case 65: case 80: case 81: case 82: return '🌧️';
-      case 71: case 73: case 75: case 77: return '❄️';
-      case 95: case 96: case 99: return '⛈️';
-      default: return '☀️';
+      case 0:
+        return '☀️';
+      case 1:
+        return '🌤️';
+      case 2:
+        return '⛅';
+      case 3:
+        return '☁️';
+      case 45:
+      case 48:
+        return '🌫️';
+      case 51:
+      case 53:
+      case 55:
+      case 56:
+      case 57:
+      case 61:
+      case 63:
+      case 65:
+      case 80:
+      case 81:
+      case 82:
+        return '🌧️';
+      case 71:
+      case 73:
+      case 75:
+      case 77:
+        return '❄️';
+      case 95:
+      case 96:
+      case 99:
+        return '⛈️';
+      default:
+        return '☀️';
     }
   }
 }
@@ -714,7 +828,8 @@ class _DayChipCompact extends StatelessWidget {
       width: 56,
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3),
+        color: Theme.of(context).colorScheme.primaryContainer
+            .withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -722,9 +837,15 @@ class _DayChipCompact extends StatelessWidget {
         children: [
           Text(day.icon, style: const TextStyle(fontSize: 20)),
           const SizedBox(height: 4),
-          Text(day.label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+          Text(
+            day.label,
+            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 2),
-          Text('${day.maxTemp.round()}°/${day.minTemp.round()}°', style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600)),
+          Text(
+            '${day.maxTemp.round()}°/${day.minTemp.round()}°',
+            style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600),
+          ),
         ],
       ),
     );
@@ -740,10 +861,33 @@ class _ActionButtonsWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final buttons = [
-      _ActionBtnData(icon: Icons.map_outlined, label: 'Carte', color: const Color(0xFF2E7D32), onTap: () => onNavigate(1)),
-      _ActionBtnData(icon: Icons.route_outlined, label: 'Itinéraire', color: const Color(0xFF0288D1), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TrackingScreen()))),
-      _ActionBtnData(icon: Icons.restaurant_menu, label: 'Recettes', color: const Color(0xFFD84315), onTap: () => onNavigate(4)),
-      _ActionBtnData(icon: Icons.backpack_outlined, label: 'Accessoires', color: const Color(0xFFF9A825), onTap: () => onNavigate(5)),
+      _ActionBtnData(
+        icon: Icons.map_outlined,
+        label: 'Carte',
+        color: const Color(0xFF2E7D32),
+        onTap: () => onNavigate(1),
+      ),
+      _ActionBtnData(
+        icon: Icons.route_outlined,
+        label: 'Itinéraire',
+        color: const Color(0xFF0288D1),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const TrackingScreen()),
+        ),
+      ),
+      _ActionBtnData(
+        icon: Icons.restaurant_menu,
+        label: 'Recettes',
+        color: const Color(0xFFD84315),
+        onTap: () => onNavigate(4),
+      ),
+      _ActionBtnData(
+        icon: Icons.backpack_outlined,
+        label: 'Accessoires',
+        color: const Color(0xFFF9A825),
+        onTap: () => onNavigate(5),
+      ),
     ];
 
     return Container(
@@ -752,7 +896,13 @@ class _ActionButtonsWidget extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 10, offset: const Offset(0, 4))],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -760,11 +910,24 @@ class _ActionButtonsWidget extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.dashboard_outlined, size: 20, color: Color(0xFF2E7D32)),
+              const Icon(
+                Icons.dashboard_outlined,
+                size: 20,
+                color: Color(0xFF2E7D32),
+              ),
               const SizedBox(width: 8),
-              Text('Actions rapides', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+              Text(
+                'Actions rapides',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const Spacer(),
-              Icon(Icons.drag_handle, size: 18, color: theme.colorScheme.outline),
+              Icon(
+                Icons.drag_handle,
+                size: 18,
+                color: theme.colorScheme.outline,
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -780,7 +943,12 @@ class _ActionButtonsWidget extends StatelessWidget {
 }
 
 class _ActionBtnData {
-  const _ActionBtnData({required this.icon, required this.label, required this.color, required this.onTap});
+  const _ActionBtnData({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
   final IconData icon;
   final String label;
   final Color color;
@@ -807,7 +975,15 @@ class _ActionButton extends StatelessWidget {
             children: [
               Icon(data.icon, color: data.color, size: 24),
               const SizedBox(height: 6),
-              Text(data.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: data.color), textAlign: TextAlign.center),
+              Text(
+                data.label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: data.color,
+                ),
+                textAlign: TextAlign.center,
+              ),
             ],
           ),
         ),
@@ -846,7 +1022,9 @@ class _GalleryWidgetCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
-      color: item.isAdded ? item.color.withValues(alpha: 0.15) : theme.colorScheme.surfaceContainerHighest,
+      color: item.isAdded
+          ? item.color.withValues(alpha: 0.15)
+          : theme.colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onToggle,
@@ -859,14 +1037,36 @@ class _GalleryWidgetCard extends StatelessWidget {
             children: [
               Icon(item.icon, color: item.color, size: 28),
               const SizedBox(height: 8),
-              Text(item.title, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700), textAlign: TextAlign.center),
+              Text(
+                item.title,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: 4),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(item.isAdded ? Icons.check_circle : Icons.add_circle_outline, size: 16, color: item.isAdded ? item.color : theme.colorScheme.outline),
+                  Icon(
+                    item.isAdded
+                        ? Icons.check_circle
+                        : Icons.add_circle_outline,
+                    size: 16,
+                    color: item.isAdded
+                        ? item.color
+                        : theme.colorScheme.outline,
+                  ),
                   const SizedBox(width: 4),
-                  Text(item.isAdded ? 'Ajouté' : 'Ajouter', style: TextStyle(fontSize: 11, color: item.isAdded ? item.color : theme.colorScheme.outline)),
+                  Text(
+                    item.isAdded ? 'Ajouté' : 'Ajouter',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: item.isAdded
+                          ? item.color
+                          : theme.colorScheme.outline,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -898,7 +1098,14 @@ class _GalleryActionCard extends StatelessWidget {
             children: [
               Icon(item.icon, color: item.color, size: 28),
               const SizedBox(height: 8),
-              Text(item.title, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700, color: item.color), textAlign: TextAlign.center),
+              Text(
+                item.title,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: item.color,
+                ),
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: 4),
               Text('Action', style: TextStyle(fontSize: 11, color: item.color)),
             ],
