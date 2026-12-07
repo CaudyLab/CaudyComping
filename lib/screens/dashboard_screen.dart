@@ -1,669 +1,333 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/recipe.dart';
-import '../models/spot.dart';
-import '../providers/accessories_provider.dart';
 import '../providers/app_state.dart';
 import '../providers/auth_provider.dart';
 import '../providers/recipes_provider.dart';
+import '../services/location_service.dart';
+import '../services/photo_service.dart';
 import '../widgets/local_photo.dart';
-import '../widgets/weather_widget.dart';
 import '../widgets/profile_action.dart';
-import 'recipe_detail_screen.dart';
-import 'spot_detail_screen.dart';
+import 'map_screen.dart';
+import 'recipes_screen.dart';
 import 'tracking_screen.dart';
+import 'itineraries_screen.dart';
 
-/// Page principale : construit autour de la photo d'ouverture de l'app.
-class DashboardScreen extends StatelessWidget {
+/// Écran d'accueil repensé : fond plein écran + widgets flottants + galerie accessible par glisser.
+class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.onNavigate});
 
-  /// Change d'onglet dans la barre de navigation (0 = accueil).
   final ValueChanged<int> onNavigate;
 
-  static const List<String> _weekdays = [
-    'lundi',
-    'mardi',
-    'mercredi',
-    'jeudi',
-    'vendredi',
-    'samedi',
-    'dimanche',
-  ];
-  static const List<String> _months = [
-    'janvier',
-    'février',
-    'mars',
-    'avril',
-    'mai',
-    'juin',
-    'juillet',
-    'août',
-    'septembre',
-    'octobre',
-    'novembre',
-    'décembre',
-  ];
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
 
-  String _dateLabel() {
-    final now = DateTime.now();
-    return '${_weekdays[now.weekday - 1]} ${now.day} ${_months[now.month - 1]}';
+class _DashboardScreenState extends State<DashboardScreen> with TickerProviderStateMixin {
+  // Configuration du fond d'écran
+  String? _customBackgroundPath;
+  bool _showWidgetGallery = false;
+  double _galleryDragProgress = 0.0;
+
+  // Positions des widgets déplaçables
+  final Map<String, Offset> _widgetPositions = {
+    'weather': const Offset(20, 120),
+    'actions': const Offset(20, 320),
+  };
+
+  // Animation pour la galerie
+  late AnimationController _galleryController;
+  late Animation<double> _galleryAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCustomBackground();
+    _galleryController = AnimationController(
+      duration: const Duration(milliseconds: 400),
+      vsync: this,
+    );
+    _galleryAnimation = CurvedAnimation(
+      parent: _galleryController,
+      curve: Curves.easeOutCubic,
+    );
   }
 
-  String _greeting(String? name) {
-    final hour = DateTime.now().hour;
-    final moment = hour < 6
-        ? 'Bonne nuit'
-        : hour < 12
-        ? 'Bonjour'
-        : hour < 18
-        ? 'Bon après-midi'
-        : 'Bonsoir';
-    if (name == null || name.trim().isEmpty) return moment;
-    return '$moment, ${name.trim().split(RegExp(r'\s+')).first}';
+  @override
+  void dispose() {
+    _galleryController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadCustomBackground() async {
+    final prefs = await SharedPreferences.getInstance();
+    final path = prefs.getString('dashboard_background');
+    if (path != null && await File(path).exists()) {
+      setState(() => _customBackgroundPath = path);
+    }
+  }
+
+  Future<void> _saveCustomBackground(String path) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('dashboard_background', path);
+  }
+
+  Future<void> _pickBackgroundImage() async {
+    final provider = context.read<PhotoService>();
+    final files = await provider.pickPhotos(fromCamera: false);
+    if (files.isNotEmpty && mounted) {
+      final file = await provider.fileFor(files.first);
+      if (await file.exists()) {
+        setState(() => _customBackgroundPath = file.path);
+        await _saveCustomBackground(file.path);
+      }
+    }
+  }
+
+  void _resetBackground() {
+    setState(() => _customBackgroundPath = null);
+    SharedPreferences.getInstance().then((p) => p.remove('dashboard_background'));
+  }
+
+  void _onGalleryDragUpdate(DragUpdateDetails details) {
+    setState(() {
+      _galleryDragProgress = (_galleryDragProgress - details.primaryDelta! / 300).clamp(0.0, 1.0);
+    });
+  }
+
+  void _onGalleryDragEnd(DragEndDetails details) {
+    if (_galleryDragProgress > 0.5) {
+      _galleryController.forward();
+      setState(() => _showWidgetGallery = true);
+    } else {
+      _galleryController.reverse();
+      setState(() => _showWidgetGallery = false);
+    }
+    setState(() => _galleryDragProgress = 0.0);
+  }
+
+  void _closeGallery() {
+    _galleryController.reverse();
+    setState(() => _showWidgetGallery = false);
+  }
+
+  void _addWidget(String widgetId) {
+    setState(() {
+      _widgetPositions[widgetId] = Offset(
+        20 + _widgetPositions.length * 10.0,
+        120 + _widgetPositions.length * 80.0,
+      );
+    });
+    _closeGallery();
+  }
+
+  void _removeWidget(String widgetId) {
+    setState(() => _widgetPositions.remove(widgetId));
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final spots = context.watch<SpotsProvider>().spots;
-    final itineraries = context.watch<ItinerariesProvider>().items;
-    final recipes = context.watch<RecipesProvider>().items;
-    final accessories = context.watch<AccessoriesProvider>();
     final profile = context.watch<AuthProvider>().profile;
+    final greeting = _greeting(profile?.name);
+    final dateLabel = _dateLabel();
 
     return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
+      body: Stack(
         children: [
-          _HeroHeader(
-            greeting: _greeting(profile?.name),
-            dateLabel: _dateLabel(),
-          ),
-          const SizedBox(height: 12),
-          const WeatherWidget(),
-          const SizedBox(height: 20),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+          // ========== FOND PLEIN ÉCRAN ==========
+          _buildBackground(),
+
+          // ========== CONTENU PRINCIPAL ==========
+          NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification is ScrollStartNotification &&
+                  notification.metrics.pixels == 0 &&
+                  notification.dragDetails != null) {
+                // Détection du geste de tirage vers le bas pour ouvrir la galerie
+              }
+              return false;
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: MediaQuery.sizeOf(context).height,
+                ),
+                child: Column(
                   children: [
-                    Expanded(
-                      child: _StatTile(
-                        value: '${spots.length}',
-                        label: 'Spots',
-                        icon: Icons.place_outlined,
-                        color: theme.colorScheme.primary,
-                        onTap: () => onNavigate(2),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _StatTile(
-                        value: '${itineraries.length}',
-                        label: 'Trajets',
-                        icon: Icons.route_outlined,
-                        color: const Color(0xFF0288D1),
-                        onTap: () => onNavigate(3),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _StatTile(
-                        value: '${recipes.length}',
-                        label: 'Recettes',
-                        icon: Icons.restaurant_menu,
-                        color: const Color(0xFFD84315),
-                        onTap: () => onNavigate(4),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _StatTile(
-                        value: '${accessories.toBuy.length}',
-                        label: 'Achats',
-                        icon: Icons.shopping_bag_outlined,
-                        color: const Color(0xFFF9A825),
-                        onTap: () => onNavigate(5),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                const _SectionTitle(
-                  icon: Icons.explore_outlined,
-                  label: 'Explorer',
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ExploreTile(
-                        label: 'Carte',
-                        icon: Icons.map_outlined,
-                        color: const Color(0xFF2E7D32),
-                        onTap: () => onNavigate(1),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _ExploreTile(
-                        label: 'Itinéraires',
-                        icon: Icons.route_outlined,
-                        color: const Color(0xFF0288D1),
-                        onTap: () => onNavigate(3),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ExploreTile(
-                        label: 'Recette camping',
-                        icon: Icons.restaurant_menu,
-                        color: const Color(0xFFD84315),
-                        onTap: () => onNavigate(4),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _ExploreTile(
-                        label: 'Accessoires',
-                        icon: Icons.backpack_outlined,
-                        color: const Color(0xFFF9A825),
-                        onTap: () => onNavigate(5),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                _ExploreTile(
-                  label: 'Démarrer un suivi GPS',
-                  icon: Icons.gps_fixed,
-                  color: const Color(0xFFC62828),
-                  trailing: 'Nouvel itinéraire',
-                  onTap: () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const TrackingScreen(),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                _SectionTitle(
-                  icon: Icons.shopping_cart_outlined,
-                  label: 'Avant le départ',
-                  action: TextButton(
-                    onPressed: () => onNavigate(5),
-                    child: const Text('Tout voir'),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                _TripReadyCard(
-                  count: accessories.toBuy.length,
-                  budget: accessories.toBuyBudget,
-                  onTap: () => onNavigate(5),
-                ),
-                if (recipes.isNotEmpty) ...[
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: _SectionTitle(
-                          icon: Icons.restaurant_menu,
-                          label: 'Dernière recette',
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => onNavigate(4),
-                        child: const Text('Toutes'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  _LastRecipeCard(
-                    recipe: recipes.first,
-                    onTap: () => Navigator.push<void>(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            RecipeDetailScreen(recipe: recipes.first),
-                      ),
-                    ),
-                  ),
-                ],
-                if (spots.isNotEmpty) ...[
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: _SectionTitle(
-                          icon: Icons.place_outlined,
-                          label: 'Derniers spots',
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => onNavigate(2),
-                        child: const Text('Tous'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  ...spots
-                      .take(3)
-                      .map(
-                        (spot) => Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: _SpotRow(
-                            spot: spot,
-                            onTap: () => Navigator.push<void>(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => SpotDetailScreen(spot: spot),
-                              ),
+                    // Zone de salutation en haut
+                    _buildGreetingArea(greeting, dateLabel),
+
+                    // Espace pour les widgets flottants
+                    SizedBox(
+                      height: MediaQuery.sizeOf(context).height * 0.6,
+                      child: Stack(
+                        children: [
+                          // Widget Météo (draggable)
+                          if (_widgetPositions.containsKey('weather'))
+                            _DraggableWidget(
+                              key: const ValueKey('weather'),
+                              initialPosition: _widgetPositions['weather']!,
+                              onPositionChanged: (pos) => setState(() => _widgetPositions['weather'] = pos),
+                              onRemove: () => _removeWidget('weather'),
+                              child: const _CompactWeatherWidget(),
                             ),
-                          ),
+
+                          // Widget Actions (draggable)
+                          if (_widgetPositions.containsKey('actions'))
+                            _DraggableWidget(
+                              key: const ValueKey('actions'),
+                              initialPosition: _widgetPositions['actions']!,
+                              onPositionChanged: (pos) => setState(() => _widgetPositions['actions'] = pos),
+                              onRemove: () => _removeWidget('actions'),
+                              child: _ActionButtonsWidget(onNavigate: widget.onNavigate),
+                            ),
+                        ],
+                      ),
+                    ),
+
+                    // Indicateur de glisser pour la galerie
+                    _buildDragIndicator(),
+
+                    const SizedBox(height: 100), // Espace bas
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ========== GALERIE DE WIDGETS (Bottom Sheet animé) ==========
+          AnimatedBuilder(
+            animation: _galleryAnimation,
+            builder: (context, child) {
+              if (!_showWidgetGallery && _galleryAnimation.value == 0) return const SizedBox.shrink();
+              return _buildWidgetGallery();
+            },
+          ),
+
+          // ========== BOUTON CHANGER FOND (FAB) ==========
+          Positioned(
+            bottom: 24,
+            right: 24,
+            child: FloatingActionButton(
+              heroTag: 'change_bg',
+              onPressed: _pickBackgroundImage,
+              backgroundColor: theme.colorScheme.primaryContainer,
+              child: Icon(Icons.wallpaper, color: theme.colorScheme.onPrimaryContainer),
+              tooltip: 'Changer le fond d\'écran',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBackground() {
+    if (_customBackgroundPath != null) {
+      return Positioned.fill(
+        child: Image.file(
+          File(_customBackgroundPath!),
+          fit: BoxFit.cover,
+          alignment: Alignment.topCenter,
+        ),
+      );
+    }
+    // Fond par défaut (splash.jpg ou couleur)
+    return Positioned.fill(
+      child: Image.asset(
+        'assets/images/splash.jpg',
+        fit: BoxFit.cover,
+        alignment: const Alignment(0, -0.15),
+        errorBuilder: (_, __, ___) => Container(color: theme.colorScheme.primaryContainer),
+      ),
+    );
+  }
+
+  Widget _buildGreetingArea(String greeting, String dateLabel) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        MediaQuery.paddingOf(context).top + 16,
+        20,
+        16,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(100),
+                      ),
+                      child: Text(
+                        dateLabel.toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1,
+                          color: theme.colorScheme.primary,
                         ),
                       ),
-                ],
-                const SizedBox(height: 8),
-                Center(
-                  child: Text(
-                    'Tout reste sur votre téléphone',
-                    style: theme.textTheme.labelSmall,
-                  ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      greeting,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                        color: Colors.white,
+                        shadows: [const Shadow(color: Colors.black45, blurRadius: 4, offset: Offset(0, 2))],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const ProfileAction(),
+            ],
           ),
         ],
       ),
     );
   }
-}
 
-class _HeroHeader extends StatelessWidget {
-  const _HeroHeader({required this.greeting, required this.dateLabel});
-
-  final String greeting;
-  final String dateLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SizedBox(
-      height: 330,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(
-            'assets/images/splash.jpg',
-            fit: BoxFit.cover,
-            alignment: const Alignment(0, -0.15),
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [0, 0.55, 0.82, 1],
-                colors: [
-                  Color(0x33000000),
-                  Color(0x00000000),
-                  Color(0xB3F7F3EC),
-                  Color(0xFFF7F3EC),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 6,
-            right: 10,
-            child: const ProfileAction(),
-          ),
-          Positioned(
-            left: 20,
-            right: 20,
-            bottom: 10,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xE6FFFFFF),
-                    borderRadius: BorderRadius.circular(100),
-                  ),
-                  child: Text(
-                    dateLabel.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  greeting,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
-                    color: const Color(0xFF14251D),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Prêt pour la prochaine aventure ?',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: const Color(0xFF41544A),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.icon, required this.label, this.action});
-
-  final IconData icon;
-  final String label;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 19, color: Theme.of(context).colorScheme.primary),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-        ),
-        ?action,
-      ],
-    );
-  }
-}
-
-class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.value,
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  });
-
-  final String value;
-  final String label;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-          child: Column(
-            children: [
-              Icon(icon, size: 19, color: color),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  height: 1.1,
-                ),
-              ),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelSmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ExploreTile extends StatelessWidget {
-  const _ExploreTile({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.onTap,
-    this.trailing,
-  });
-
-  final String label;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-  final String? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: color, size: 21),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
-                    if (trailing != null)
-                      Text(
-                        trailing!,
-                        style: Theme.of(context).textTheme.labelSmall,
-                      ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: Theme.of(context).colorScheme.outline,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TripReadyCard extends StatelessWidget {
-  const _TripReadyCard({
-    required this.count,
-    required this.budget,
-    required this.onTap,
-  });
-
-  final int count;
-  final double budget;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final budgetLabel = budget <= 0
-        ? 'Aucun budget renseigné'
-        : 'Budget estimé : ${NumberFormat('#,##0.00', 'fr_FR').format(budget)} €'
-              .replaceAll('.', ',');
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF9A825).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.shopping_bag_outlined,
-                  color: Color(0xFF9A6B00),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      count == 0
-                          ? 'Matériel au complet'
-                          : '$count accessoire${count > 1 ? 's' : ''} à acheter',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      count == 0 ? 'Vous êtes prêt à partir.' : budgetLabel,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: theme.colorScheme.outline,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LastRecipeCard extends StatelessWidget {
-  const _LastRecipeCard({required this.recipe, required this.onTap});
-
-  final Recipe recipe;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // La photo de la recette occupe 90 % de la fenêtre de l'écran.
-    final photoHeight = MediaQuery.sizeOf(context).height * 0.9;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
+  Widget _buildDragIndicator() {
+    return GestureDetector(
+      onVerticalDragUpdate: _onGalleryDragUpdate,
+      onVerticalDragEnd: _onGalleryDragEnd,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (recipe.photos.isNotEmpty)
-              SizedBox(
-                height: photoHeight,
-                child: LocalPhoto(
-                  fileName: recipe.photos.first.fileName,
-                  assetPath: recipe.coverAssetPath,
-                  fit: BoxFit.cover,
-                ),
-              )
-            else
-              Container(
-                height: photoHeight,
-                color: theme.colorScheme.primaryContainer,
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.restaurant_menu,
-                  size: 64,
-                  color: theme.colorScheme.onPrimaryContainer,
-                ),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(2),
               ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    recipe.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                      height: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${recipe.servingsLabel} • ${recipe.durationLabel}',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${recipe.checkedProducts}/${recipe.products.length} '
-                    'produits prêts',
-                    style: theme.textTheme.labelSmall,
-                  ),
-                ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Glissez pour voir les widgets',
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.white.withValues(alpha: 0.7),
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
@@ -671,54 +335,572 @@ class _LastRecipeCard extends StatelessWidget {
       ),
     );
   }
-}
 
-class _SpotRow extends StatelessWidget {
-  const _SpotRow({required this.spot, required this.onTap});
+  Widget _buildWidgetGallery() {
+    final theme = Theme.of(context);
+    final availableWidgets = [
+      _GalleryWidgetItem(
+        id: 'weather',
+        title: 'Météo semaine',
+        icon: Icons.cloud_outlined,
+        color: const Color(0xFF0288D1),
+        isAdded: _widgetPositions.containsKey('weather'),
+      ),
+      _GalleryWidgetItem(
+        id: 'actions',
+        title: 'Actions rapides',
+        icon: Icons.dashboard_outlined,
+        color: const Color(0xFF2E7D32),
+        isAdded: _widgetPositions.containsKey('actions'),
+      ),
+      _GalleryWidgetItem(
+        id: 'map',
+        title: 'Ouvrir la carte',
+        icon: Icons.map_outlined,
+        color: const Color(0xFF2E7D32),
+        isAction: true,
+        onTap: () {
+          _closeGallery();
+          widget.onNavigate(1);
+        },
+      ),
+      _GalleryWidgetItem(
+        id: 'itinerary',
+        title: 'Nouvel itinéraire',
+        icon: Icons.route_outlined,
+        color: const Color(0xFF0288D1),
+        isAction: true,
+        onTap: () {
+          _closeGallery();
+          Navigator.push<void>(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const TrackingScreen()),
+          );
+        },
+      ),
+      _GalleryWidgetItem(
+        id: 'recipes',
+        title: 'Mes recettes',
+        icon: Icons.restaurant_menu,
+        color: const Color(0xFFD84315),
+        isAction: true,
+        onTap: () {
+          _closeGallery();
+          widget.onNavigate(4);
+        },
+      ),
+    ];
 
-  final Spot spot;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: Color(spot.category.colorValue)
-                    .withValues(alpha: 0.16),
-                child: Text(spot.category.emoji),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      spot.name,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+    return Positioned.fill(
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.4 * _galleryAnimation.value),
+        child: GestureDetector(
+          onTap: _closeGallery,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Transform.translate(
+              offset: Offset(0, 300 * (1 - _galleryAnimation.value)),
+              child: Container(
+                margin: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.2),
+                      blurRadius: 20,
+                      offset: const Offset(0, -10),
                     ),
-                    const SizedBox(height: 2),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Galerie de widgets',
+                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        IconButton(
+                          onPressed: _closeGallery,
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: availableWidgets.map((item) {
+                        if (item.isAction) {
+                          return _GalleryActionCard(item: item);
+                        }
+                        return _GalleryWidgetCard(
+                          item: item,
+                          onToggle: () {
+                            if (item.isAdded) {
+                              _removeWidget(item.id);
+                            } else {
+                              _addWidget(item.id);
+                            }
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 8),
                     Text(
-                      '${spot.category.label} • '
-                      '${DateFormat('dd/MM/yyyy').format(spot.createdAt)}',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      'Appuyez longuement sur un widget pour le déplacer',
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
                     ),
                   ],
                 ),
               ),
-              Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: Theme.of(context).colorScheme.outline,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _greeting(String? name) {
+    final hour = DateTime.now().hour;
+    final moment = hour < 6
+        ? 'Bonne nuit'
+        : hour < 12
+            ? 'Bonjour'
+            : hour < 18
+                ? 'Bon après-midi'
+                : 'Bonsoir';
+    if (name == null || name.trim().isEmpty) return moment;
+    return '$moment, ${name.trim().split(RegExp(r'\s+')).first}';
+  }
+
+  String _dateLabel() {
+    const weekdays = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+    const months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    final now = DateTime.now();
+    return '${weekdays[now.weekday - 1]} ${now.day} ${months[now.month - 1]}';
+  }
+}
+
+// ========== WIDGET DRAGGABLE ==========
+class _DraggableWidget extends StatefulWidget {
+  const _DraggableWidget({
+    required this.initialPosition,
+    required this.onPositionChanged,
+    required this.onRemove,
+    required this.child,
+  });
+
+  final Offset initialPosition;
+  final ValueChanged<Offset> onPositionChanged;
+  final VoidCallback onRemove;
+  final Widget child;
+
+  @override
+  State<_DraggableWidget> createState() => _DraggableWidgetState();
+}
+
+class _DraggableWidgetState extends State<_DraggableWidget> {
+  late Offset _position;
+  bool _isDragging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _position = widget.initialPosition;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final safeTop = MediaQuery.paddingOf(context).top;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final safeLeft = MediaQuery.paddingOf(context).left;
+    final safeRight = MediaQuery.paddingOf(context).right;
+
+    return Positioned(
+      left: _position.dx.clamp(safeLeft, size.width - safeRight - 300),
+      top: _position.dy.clamp(safeTop + 100, size.height - safeBottom - 200),
+      child: GestureDetector(
+        onPanStart: (_) => setState(() => _isDragging = true),
+        onPanUpdate: (details) {
+          setState(() {
+            _position += details.delta;
+            widget.onPositionChanged(_position);
+          });
+        },
+        onPanEnd: (_) => setState(() => _isDragging = false),
+        onLongPress: widget.onRemove,
+        child: AnimatedScale(
+          scale: _isDragging ? 1.02 : 1.0,
+          duration: const Duration(milliseconds: 100),
+          child: Material(
+            elevation: _isDragging ? 12 : 4,
+            borderRadius: BorderRadius.circular(20),
+            color: Colors.transparent,
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ========== WIDGET MÉTÉO COMPACT ==========
+class _CompactWeatherWidget extends StatelessWidget {
+  const _CompactWeatherWidget();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: 280,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.cloud_outlined, size: 20, color: Color(0xFF0288D1)),
+              const SizedBox(width: 8),
+              Text(
+                'Météo de la semaine',
+                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
               ),
+              const Spacer(),
+              Icon(Icons.drag_handle, size: 18, color: theme.colorScheme.outline),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const WeatherWidgetCompact(),
+        ],
+      ),
+    );
+  }
+}
+
+// Version compacte du widget météo existant
+class WeatherWidgetCompact extends StatefulWidget {
+  const WeatherWidgetCompact({super.key});
+
+  @override
+  State<WeatherWidgetCompact> createState() => _WeatherWidgetCompactState();
+}
+
+class _WeatherWidgetCompactState extends State<WeatherWidgetCompact> {
+  static const double _fallbackLatitude = 46.6;
+  static const double _fallbackLongitude = 2.4;
+  List<_WeatherDayCompact> _days = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadWeather();
+  }
+
+  Future<void> _loadWeather() async {
+    double lat = _fallbackLatitude, lon = _fallbackLongitude;
+    try {
+      final pos = await context.read<LocationService>().currentPosition();
+      if (pos != null) {
+        lat = pos.latitude;
+        lon = pos.longitude;
+      }
+      final uri = Uri.parse(
+        'https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon'
+        '&daily=weathercode,temperature_2m_max,temperature_2m_min&forecast_days=7',
+      );
+      final client = HttpClient();
+      final req = await client.getUrl(uri);
+      final resp = await req.close().timeout(const Duration(seconds: 10));
+      final body = await resp.transform(utf8.decoder).join();
+      client.close();
+      final data = jsonDecode(body) as Map<String, dynamic>;
+      final daily = (data['daily'] as Map?) ?? {};
+      final times = (daily['time'] as List?)?.cast<String>() ?? [];
+      final codes = (daily['weathercode'] as List?)?.cast<int>() ?? [];
+      final maxes = (daily['temperature_2m_max'] as List?)?.cast<double>() ?? [];
+      final mins = (daily['temperature_2m_min'] as List?)?.cast<double>() ?? [];
+      final days = <_WeatherDayCompact>[];
+      for (var i = 0; i < 7 && i < times.length; i++) {
+        days.add(_WeatherDayCompact(
+          date: times[i],
+          code: codes.isNotEmpty ? codes[i] : 0,
+          maxTemp: maxes.isNotEmpty ? maxes[i] : 0,
+          minTemp: mins.isNotEmpty ? mins[i] : 0,
+        ));
+      }
+      if (mounted) setState(() { _days = days; _loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: SizedBox(height: 40, child: CircularProgressIndicator(strokeWidth: 2)));
+    if (_days.isEmpty) return const Text('Météo indisponible', style: TextStyle(fontSize: 12));
+
+    return SizedBox(
+      height: 60,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _days.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (_, i) => _DayChipCompact(day: _days[i]),
+      ),
+    );
+  }
+}
+
+class _WeatherDayCompact {
+  const _WeatherDayCompact({required this.date, required this.code, required this.maxTemp, required this.minTemp});
+  final String date;
+  final int code;
+  final double maxTemp;
+  final double minTemp;
+
+  String get label {
+    const w = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+    final p = date.split('-');
+    if (p.length < 3) return date;
+    final d = DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2]));
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (d == today) return 'Auj.';
+    if (d == today.add(const Duration(days: 1))) return 'Dem.';
+    return w[d.weekday - 1];
+  }
+
+  String get icon {
+    switch (code) {
+      case 0: return '☀️';
+      case 1: return '🌤️';
+      case 2: return '⛅';
+      case 3: return '☁️';
+      case 45: case 48: return '🌫️';
+      case 51: case 53: case 55: case 56: case 57: case 61: case 63: case 65: case 80: case 81: case 82: return '🌧️';
+      case 71: case 73: case 75: case 77: return '❄️';
+      case 95: case 96: case 99: return '⛈️';
+      default: return '☀️';
+    }
+  }
+}
+
+class _DayChipCompact extends StatelessWidget {
+  const _DayChipCompact({required this.day});
+  final _WeatherDayCompact day;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 56,
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(day.icon, style: const TextStyle(fontSize: 20)),
+          const SizedBox(height: 4),
+          Text(day.label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text('${day.maxTemp.round()}°/${day.minTemp.round()}°', style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}
+
+// ========== WIDGET BOUTONS ACTIONS ==========
+class _ActionButtonsWidget extends StatelessWidget {
+  const _ActionButtonsWidget({required this.onNavigate});
+  final ValueChanged<int> onNavigate;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final buttons = [
+      _ActionBtnData(icon: Icons.map_outlined, label: 'Carte', color: const Color(0xFF2E7D32), onTap: () => onNavigate(1)),
+      _ActionBtnData(icon: Icons.route_outlined, label: 'Itinéraire', color: const Color(0xFF0288D1), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TrackingScreen()))),
+      _ActionBtnData(icon: Icons.restaurant_menu, label: 'Recettes', color: const Color(0xFFD84315), onTap: () => onNavigate(4)),
+      _ActionBtnData(icon: Icons.backpack_outlined, label: 'Accessoires', color: const Color(0xFFF9A825), onTap: () => onNavigate(5)),
+    ];
+
+    return Container(
+      width: 320,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.dashboard_outlined, size: 20, color: Color(0xFF2E7D32)),
+              const SizedBox(width: 8),
+              Text('Actions rapides', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+              const Spacer(),
+              Icon(Icons.drag_handle, size: 18, color: theme.colorScheme.outline),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: buttons.map((b) => _ActionButton(data: b)).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionBtnData {
+  const _ActionBtnData({required this.icon, required this.label, required this.color, required this.onTap});
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+}
+
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({required this.data});
+  final _ActionBtnData data;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: data.color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: data.onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: 70,
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(data.icon, color: data.color, size: 24),
+              const SizedBox(height: 6),
+              Text(data.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: data.color), textAlign: TextAlign.center),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ========== GALERIE ITEMS ==========
+class _GalleryWidgetItem {
+  const _GalleryWidgetItem({
+    required this.id,
+    required this.title,
+    required this.icon,
+    required this.color,
+    this.isAdded = false,
+    this.isAction = false,
+    this.onTap,
+  });
+
+  final String id;
+  final String title;
+  final IconData icon;
+  final Color color;
+  final bool isAdded;
+  final bool isAction;
+  final VoidCallback? onTap;
+}
+
+class _GalleryWidgetCard extends StatelessWidget {
+  const _GalleryWidgetCard({required this.item, required this.onToggle});
+  final _GalleryWidgetItem item;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: item.isAdded ? item.color.withValues(alpha: 0.15) : theme.colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onToggle,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: 140,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(item.icon, color: item.color, size: 28),
+              const SizedBox(height: 8),
+              Text(item.title, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700), textAlign: TextAlign.center),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(item.isAdded ? Icons.check_circle : Icons.add_circle_outline, size: 16, color: item.isAdded ? item.color : theme.colorScheme.outline),
+                  const SizedBox(width: 4),
+                  Text(item.isAdded ? 'Ajouté' : 'Ajouter', style: TextStyle(fontSize: 11, color: item.isAdded ? item.color : theme.colorScheme.outline)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GalleryActionCard extends StatelessWidget {
+  const _GalleryActionCard({required this.item});
+  final _GalleryWidgetItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: item.color.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: item.onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: 140,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(item.icon, color: item.color, size: 28),
+              const SizedBox(height: 8),
+              Text(item.title, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700, color: item.color), textAlign: TextAlign.center),
+              const SizedBox(height: 4),
+              Text('Action', style: TextStyle(fontSize: 11, color: item.color)),
             ],
           ),
         ),
