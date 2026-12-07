@@ -9,6 +9,7 @@ import '../providers/app_state.dart';
 import '../providers/auth_provider.dart';
 import '../providers/recipes_provider.dart';
 import '../widgets/local_photo.dart';
+import '../widgets/weather_widget.dart';
 import '../widgets/profile_action.dart';
 import 'recipe_detail_screen.dart';
 import 'spot_detail_screen.dart';
@@ -80,6 +81,9 @@ class DashboardScreen extends StatelessWidget {
             greeting: _greeting(profile?.name),
             dateLabel: _dateLabel(),
           ),
+          const SizedBox(height: 12),
+          const WeatherWidget(),
+          const SizedBox(height: 20),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             child: Column(
@@ -604,8 +608,8 @@ class _LastRecipeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // La photo de la recette occupe 80 % de la fenêtre de l'écran.
-    final photoHeight = MediaQuery.sizeOf(context).height * 0.8;
+    // La photo de la recette occupe 90 % de la fenêtre de l'écran.
+    final photoHeight = MediaQuery.sizeOf(context).height * 0.9;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
