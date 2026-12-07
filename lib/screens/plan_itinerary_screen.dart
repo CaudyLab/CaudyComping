@@ -53,6 +53,7 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
   Duration _routeDuration = Duration.zero;
   int _requestId = 0;
   int? _movingWaypointIndex;
+  bool _fullScreenMap = false;
 
   @override
   void initState() {
@@ -458,9 +459,27 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
                 Positioned(
                   top: 12,
                   right: 12,
-                  child: MapStyleButton(
-                    style: _style,
-                    onChanged: (style) => setState(() => _style = style),
+                  child: Column(
+                    children: [
+                      MapStyleButton(
+                        style: _style,
+                        onChanged: (style) => setState(() => _style = style),
+                      ),
+                      const SizedBox(height: 8),
+                      FloatingActionButton.small(
+                        heroTag: null,
+                        tooltip: _fullScreenMap
+                            ? 'Quitter le plein ?cran'
+                            : 'Carte plein ?cran',
+                        onPressed: () =>
+                            setState(() => _fullScreenMap = !_fullScreenMap),
+                        child: Icon(
+                          _fullScreenMap
+                              ? Icons.fullscreen_exit
+                              : Icons.fullscreen,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 Positioned(
@@ -494,6 +513,7 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
               ],
             ),
           ),
+          if (!_fullScreenMap)
           Material(
             elevation: 12,
             color: theme.colorScheme.surface,

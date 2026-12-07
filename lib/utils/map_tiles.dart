@@ -4,18 +4,22 @@ import 'package:flutter_map/flutter_map.dart';
 import '../services/tile_cache.dart';
 
 /// Deux fonds de carte disponibles dans l'application.
+/// Fonds de carte disponibles dans l'application.
 enum MapStyle {
   plan,
-  satellite;
+  satellite,
+  nuit;
 
   String get label => switch (this) {
     MapStyle.plan => 'Plan',
     MapStyle.satellite => 'Satellite',
+    MapStyle.nuit => 'Nuit',
   };
 
   String get attribution => switch (this) {
     MapStyle.plan => 'OpenStreetMap contributors',
     MapStyle.satellite => 'Esri, Maxar, Earthstar Geographics',
+    MapStyle.nuit => 'OpenStreetMap contributors ? CARTO',
   };
 
   String get urlTemplate => switch (this) {
@@ -23,16 +27,27 @@ enum MapStyle {
     MapStyle.satellite =>
       'https://server.arcgisonline.com/ArcGIS/rest/services/'
           'World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    MapStyle.nuit =>
+      'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
   };
 
-  /// Taille moyenne observée d'une tuile, pour estimer un téléchargement.
+  List<String> get subdomains => switch (this) {
+    MapStyle.nuit => const <String>[],
+    _ => const <String>['a', 'b', 'c'],
+  };
+
+  /// Taille moyenne observ?e d'une tuile, pour estimer un t?l?chargement.
   int get averageTileBytes => switch (this) {
     MapStyle.plan => 28 * 1024,
     MapStyle.satellite => 55 * 1024,
+    MapStyle.nuit => 24 * 1024,
   };
 
-  MapStyle get toggled =>
-      this == MapStyle.plan ? MapStyle.satellite : MapStyle.plan;
+  MapStyle get toggled => switch (this) {
+    MapStyle.plan => MapStyle.satellite,
+    MapStyle.satellite => MapStyle.nuit,
+    MapStyle.nuit => MapStyle.plan,
+  };
 }
 
 /// Calque de tuiles OSM (plan) ou Esri World Imagery (satellite).
@@ -69,7 +84,7 @@ class MapAttribution extends StatelessWidget {
   }
 }
 
-/// Bouton flottant Plan / Satellite, utilisable au-dessus d'une carte.
+/// Bouton flottant Plan / Satellite / Nuit.
 class MapStyleButton extends StatelessWidget {
   const MapStyleButton({
     super.key,
@@ -87,11 +102,11 @@ class MapStyleButton extends StatelessWidget {
       heroTag: null,
       tooltip: 'Vue ${target.label.toLowerCase()}',
       onPressed: () => onChanged(target),
-      child: Icon(
-        style == MapStyle.plan
-            ? Icons.satellite_alt_outlined
-            : Icons.map_outlined,
-      ),
+      child: Icon(switch (style) {
+        MapStyle.plan => Icons.satellite_alt_outlined,
+        MapStyle.satellite => Icons.dark_mode_outlined,
+        MapStyle.nuit => Icons.map_outlined,
+      }),
     );
   }
 }
