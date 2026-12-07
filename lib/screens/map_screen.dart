@@ -39,17 +39,31 @@ class _MapScreenState extends State<MapScreen> {
   LatLng? _followTarget;
   final double _followZoom = 14;
 
+  /// Position GPS actuelle, toujours affichée sur la carte.
+  LatLng? _myPosition;
+  StreamSubscription<Position>? _positionSubscription;
+
   @override
   void initState() {
     super.initState();
     context.read<MapFocus>().addListener(_onFocus);
     _locateMe(silent: true);
+    _positionSubscription = context
+        .read<LocationService>()
+        .positionStream()
+        .listen((position) {
+          if (!mounted) return;
+          setState(() {
+            _myPosition = LatLng(position.latitude, position.longitude);
+          });
+        });
   }
 
   @override
   void dispose() {
     context.read<MapFocus>().removeListener(_onFocus);
     _followSubscription?.cancel();
+    _positionSubscription?.cancel();
     _mapController.dispose();
     super.dispose();
   }
@@ -67,10 +81,11 @@ class _MapScreenState extends State<MapScreen> {
       if (!silent) _snack('Position GPS indisponible pour le moment.');
       return;
     }
+    final target = LatLng(position.latitude, position.longitude);
     setState(() {
-      _center = LatLng(position.latitude, position.longitude);
+      _myPosition = target;
     });
-    _mapController.move(_center, _zoom < 12 ? 13 : _zoom);
+    _mapController.move(target, _zoom < 12 ? 13 : _zoom);
   }
 
   void _snack(String message) {
@@ -209,10 +224,10 @@ class _MapScreenState extends State<MapScreen> {
       }
     }
 
-    if (tracking.isTracking && tracking.currentLatLng != null) {
+    if (_myPosition != null) {
       markers.add(
         Marker(
-          point: tracking.currentLatLng!,
+          point: _myPosition!,
           width: 28,
           height: 28,
           child: const CircleAvatar(

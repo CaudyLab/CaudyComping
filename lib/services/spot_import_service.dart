@@ -40,7 +40,7 @@ class SpotImportService {
   const SpotImportService();
 
   static const String userAgent =
-      'CaudyComping/1.6.1 (import de spots OpenStreetMap)';
+      'CaudyComping/1.6.2 (import de spots OpenStreetMap)';
 
   static const Duration _httpTimeout = Duration(seconds: 20);
   static const Duration _overpassTimeout = Duration(seconds: 45);

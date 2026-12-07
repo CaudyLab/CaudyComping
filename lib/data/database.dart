@@ -404,6 +404,7 @@ class AppDatabase {
   // ------------------------------------------------------------- Recettes
 
   static const String _builtinRecipesKey = 'builtin_recipes_v1';
+  static const String _builtinRecipesVersion = '2';
 
   /// Insère les recettes de camping fournies avec l'application.
   ///
@@ -418,7 +419,10 @@ class AppDatabase {
       whereArgs: [_builtinRecipesKey],
       limit: 1,
     );
-    if (existing.isNotEmpty) return;
+    if (existing.isNotEmpty) {
+      final storedVersion = existing.first['value'];
+      if (storedVersion == _builtinRecipesVersion) return;
+    }
 
     final now = DateTime.now();
     final recipes = builtinCampingRecipes(now);
@@ -439,7 +443,7 @@ class AppDatabase {
       }
       await txn.insert('settings', {
         'key': _builtinRecipesKey,
-        'value': now.millisecondsSinceEpoch.toString(),
+        'value': _builtinRecipesVersion,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }

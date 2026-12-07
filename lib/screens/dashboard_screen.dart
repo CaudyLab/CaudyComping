@@ -604,63 +604,65 @@ class _LastRecipeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // La photo de la recette occupe 80 % de la fenêtre de l'écran.
+    final photoHeight = MediaQuery.sizeOf(context).height * 0.8;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: SizedBox(
-          height: 130,
-          child: Row(
-            children: [
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (recipe.photos.isNotEmpty)
               SizedBox(
-                width: 130,
-                height: double.infinity,
-                child: recipe.photos.isEmpty
-                    ? Container(
-                        color: theme.colorScheme.primaryContainer,
-                        child: Icon(
-                          Icons.restaurant_menu,
-                          color: theme.colorScheme.onPrimaryContainer,
-                        ),
-                      )
-                    : LocalPhoto(
-                        fileName: recipe.photos.first.fileName,
-                        assetPath: recipe.coverAssetPath,
-                      ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        recipe.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${recipe.servingsLabel} • ${recipe.durationLabel}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${recipe.checkedProducts}/${recipe.products.length} '
-                        'produits prêts',
-                        style: theme.textTheme.labelSmall,
-                      ),
-                    ],
-                  ),
+                height: photoHeight,
+                child: LocalPhoto(
+                  fileName: recipe.photos.first.fileName,
+                  assetPath: recipe.coverAssetPath,
+                  fit: BoxFit.cover,
+                ),
+              )
+            else
+              Container(
+                height: photoHeight,
+                color: theme.colorScheme.primaryContainer,
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.restaurant_menu,
+                  size: 64,
+                  color: theme.colorScheme.onPrimaryContainer,
                 ),
               ),
-            ],
-          ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    recipe.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${recipe.servingsLabel} • ${recipe.durationLabel}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${recipe.checkedProducts}/${recipe.products.length} '
+                    'produits prêts',
+                    style: theme.textTheme.labelSmall,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
