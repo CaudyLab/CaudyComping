@@ -5,7 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../services/photo_service.dart';
 
-/// Affiche une photo stockée dans le dossier privé de l'application.
+/// Affiche une photo stockée dans le dossier privé de l'application,
+/// puis bascule vers un asset embarqué si le fichier local n'existe pas.
 class LocalPhoto extends StatefulWidget {
   const LocalPhoto({
     super.key,
@@ -29,49 +30,47 @@ class LocalPhoto extends StatefulWidget {
 }
 
 class _LocalPhotoState extends State<LocalPhoto> {
-  late Future<File> _file = _load();
+  late Future<File?> _file = _resolve();
 
-  Future<File> _load() => context.read<PhotoService>().fileFor(widget.fileName);
+  Future<File?> _resolve() async {
+    final file = await context.read<PhotoService>().fileFor(widget.fileName);
+    if (await file.exists()) return file;
+    return null;
+  }
 
   @override
   void didUpdateWidget(covariant LocalPhoto oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.fileName != widget.fileName) {
-      _file = _load();
+      _file = _resolve();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    Widget child = FutureBuilder<File>(
+    Widget child = FutureBuilder<File?>(
       future: _file,
       builder: (context, snapshot) {
-        if (snapshot.hasData) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Container(
+            width: widget.width,
+            height: widget.height,
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          );
+        }
+
+        final file = snapshot.data;
+        if (file != null) {
           return Image.file(
-            snapshot.data!,
+            file,
             fit: widget.fit,
             width: widget.width,
             height: widget.height,
+            errorBuilder: (_, _, _) => _assetOrPlaceholder(context),
           );
         }
-        if (widget.assetPath != null) {
-          return Image.asset(
-            widget.assetPath!,
-            fit: widget.fit,
-            width: widget.width,
-            height: widget.height,
-          );
-        }
-        return Container(
-          width: widget.width,
-          height: widget.height,
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          alignment: Alignment.center,
-          child: Icon(
-            Icons.image_outlined,
-            color: Theme.of(context).colorScheme.outline,
-          ),
-        );
+
+        return _assetOrPlaceholder(context);
       },
     );
 
@@ -80,5 +79,31 @@ class _LocalPhotoState extends State<LocalPhoto> {
       child = ClipRRect(borderRadius: radius, child: child);
     }
     return child;
+  }
+
+  Widget _assetOrPlaceholder(BuildContext context) {
+    if (widget.assetPath != null && widget.assetPath!.isNotEmpty) {
+      return Image.asset(
+        widget.assetPath!,
+        fit: widget.fit,
+        width: widget.width,
+        height: widget.height,
+        errorBuilder: (_, _, _) => _placeholder(context),
+      );
+    }
+    return _placeholder(context);
+  }
+
+  Widget _placeholder(BuildContext context) {
+    return Container(
+      width: widget.width,
+      height: widget.height,
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.image_outlined,
+        color: Theme.of(context).colorScheme.outline,
+      ),
+    );
   }
 }

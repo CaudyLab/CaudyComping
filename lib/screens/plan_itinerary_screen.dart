@@ -52,6 +52,7 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
   double _routeDistance = 0;
   Duration _routeDuration = Duration.zero;
   int _requestId = 0;
+  int? _movingWaypointIndex;
 
   @override
   void initState() {
@@ -70,10 +71,38 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
   Future<void> _locate() async {
     final position = await context.read<LocationService>().currentPosition();
     if (!mounted || position == null) return;
+    final me = LatLng(position.latitude, position.longitude);
     setState(() {
-      _center = LatLng(position.latitude, position.longitude);
+      _center = me;
+      // Premier point = position GPS par défaut (modifiable).
+      if (_waypoints.isEmpty) {
+        _waypoints.add(me);
+      }
     });
     _mapController.move(_center, 13);
+    if (_waypoints.length >= 2) _refreshRoute();
+  }
+
+  Future<void> _useMyPositionAsStart() async {
+    final position = await context.read<LocationService>().currentPosition();
+    if (!mounted) return;
+    if (position == null) {
+      setState(() => _error = 'Position GPS indisponible.');
+      return;
+    }
+    final me = LatLng(position.latitude, position.longitude);
+    setState(() {
+      if (_waypoints.isEmpty) {
+        _waypoints.add(me);
+      } else {
+        _waypoints[0] = me;
+      }
+      _optimized = false;
+      _notice = 'Point de départ mis à jour sur votre position.';
+      _error = null;
+    });
+    _mapController.move(me, _mapController.camera.zoom);
+    _refreshRoute();
   }
 
   /// Étapes envoyées au moteur : on referme la boucle sur le départ.
@@ -156,9 +185,21 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
 
   void _addWaypoint(LatLng point) {
     setState(() {
-      _waypoints.add(point);
+      if (_movingWaypointIndex != null) {
+        final idx = _movingWaypointIndex!;
+        if (idx >= 0 && idx < _waypoints.length) {
+          _waypoints[idx] = point;
+          _notice = idx == 0
+              ? 'Point de départ déplacé.'
+              : 'Étape  déplacée.';
+        }
+        _movingWaypointIndex = null;
+      } else {
+        _waypoints.add(point);
+        _notice = null;
+      }
       _optimized = false;
-      _notice = null;
+      _error = null;
     });
     _refreshRoute();
   }
@@ -337,28 +378,41 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
       for (var i = 0; i < _waypoints.length; i++)
         Marker(
           point: _waypoints[i],
-          width: 30,
-          height: 30,
-          child: Container(
-            decoration: BoxDecoration(
-              color: Color(_type.colorValue),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2),
-              boxShadow: const [
-                BoxShadow(color: Color(0x55000000), blurRadius: 4),
-              ],
-            ),
-            alignment: Alignment.center,
-            child: i == 0
-                ? const Icon(Icons.play_arrow, color: Colors.white, size: 16)
-                : Text(
-                    '${i + 1}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
+          width: 34,
+          height: 34,
+          child: GestureDetector(
+            onLongPress: () {
+              setState(() {
+                _movingWaypointIndex = i;
+                _notice = i == 0
+                    ? 'Touchez la carte pour déplacer le point de départ.'
+                    : 'Touchez la carte pour déplacer l\'étape ${i + 1}.';
+              });
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              decoration: BoxDecoration(
+                color: _movingWaypointIndex == i
+                    ? Colors.orange
+                    : Color(_type.colorValue),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x55000000), blurRadius: 4),
+                ],
+              ),
+              alignment: Alignment.center,
+              child: i == 0
+                  ? const Icon(Icons.play_arrow, color: Colors.white, size: 16)
+                  : Text(
+                      '${i + 1}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
                     ),
-                  ),
+            ),
           ),
         ),
     ];
@@ -429,7 +483,7 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'Touchez la carte',
+                            'Appui: ajouter · Long: déplacer',
                             style: theme.textTheme.labelMedium,
                           ),
                         ],
@@ -542,6 +596,15 @@ class _PlanItineraryScreenState extends State<PlanItineraryScreen> {
                         title: const Text('Boucle'),
                         subtitle: const Text('Revenir au point de départ'),
                       ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _computing ? null : _useMyPositionAsStart,
+                          icon: const Icon(Icons.my_location, size: 18),
+                          label: const Text('Départ = ma position GPS'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
                           Expanded(

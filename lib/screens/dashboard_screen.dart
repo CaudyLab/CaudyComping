@@ -19,6 +19,9 @@ class DashboardScreen extends StatefulWidget {
   /// Notificateur global pour le fond d'écran (modifié depuis les paramètres/profil).
   static final ValueNotifier<String?> backgroundNotifier = ValueNotifier<String?>(null);
 
+  /// Notificateur pour rafra?chir le widget m?t?o quand le lieu change.
+  static final ValueNotifier<int> weatherLocationNotifier = ValueNotifier<int>(0);
+
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
@@ -628,26 +631,56 @@ class WeatherWidgetCompact extends StatefulWidget {
 class _WeatherWidgetCompactState extends State<WeatherWidgetCompact> {
   static const double _fallbackLatitude = 46.6;
   static const double _fallbackLongitude = 2.4;
+  static const String _prefLat = 'weather_lat';
+  static const String _prefLon = 'weather_lon';
+  static const String _prefLabel = 'weather_label';
+
   List<_WeatherDayCompact> _days = const [];
   bool _loading = true;
+  String _locationLabel = 'Ma position';
 
   @override
   void initState() {
     super.initState();
     _loadWeather();
+    DashboardScreen.weatherLocationNotifier.addListener(_loadWeather);
+  }
+
+  @override
+  void dispose() {
+    DashboardScreen.weatherLocationNotifier.removeListener(_loadWeather);
+    super.dispose();
   }
 
   Future<void> _loadWeather() async {
-    double lat = _fallbackLatitude, lon = _fallbackLongitude;
+    if (mounted) setState(() => _loading = true);
+    final locationService = context.read<LocationService>();
+    double lat = _fallbackLatitude;
+    double lon = _fallbackLongitude;
+    String label = 'Ma position';
     try {
-      final pos = await context.read<LocationService>().currentPosition();
-      if (pos != null) {
-        lat = pos.latitude;
-        lon = pos.longitude;
+      final prefs = await SharedPreferences.getInstance();
+      final savedLat = prefs.getDouble(_prefLat);
+      final savedLon = prefs.getDouble(_prefLon);
+      final savedLabel = prefs.getString(_prefLabel);
+      if (savedLat != null && savedLon != null) {
+        lat = savedLat;
+        lon = savedLon;
+        label = (savedLabel == null || savedLabel.trim().isEmpty)
+            ? 'Lieu choisi'
+            : savedLabel;
+      } else {
+        final pos = await locationService.currentPosition();
+        if (pos != null) {
+          lat = pos.latitude;
+          lon = pos.longitude;
+          label = 'Ma position';
+        }
       }
+
       final uri = Uri.parse(
         'https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon'
-        '&daily=weathercode,temperature_2m_max,temperature_2m_min&forecast_days=7',
+        '&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7',
       );
       final client = HttpClient();
       final req = await client.getUrl(uri);
@@ -657,29 +690,33 @@ class _WeatherWidgetCompactState extends State<WeatherWidgetCompact> {
       final data = jsonDecode(body) as Map<String, dynamic>;
       final daily = (data['daily'] as Map?) ?? {};
       final times = (daily['time'] as List?)?.cast<String>() ?? [];
-      final codes = (daily['weathercode'] as List?)?.cast<int>() ?? [];
-      final maxes =
-          (daily['temperature_2m_max'] as List?)?.cast<double>() ?? [];
-      final mins = (daily['temperature_2m_min'] as List?)?.cast<double>() ?? [];
+      final codes = (daily['weathercode'] as List?)?.cast<num>() ?? [];
+      final maxes = (daily['temperature_2m_max'] as List?)?.cast<num>() ?? [];
+      final mins = (daily['temperature_2m_min'] as List?)?.cast<num>() ?? [];
       final days = <_WeatherDayCompact>[];
       for (var i = 0; i < 7 && i < times.length; i++) {
         days.add(
           _WeatherDayCompact(
             date: times[i],
-            code: codes.isNotEmpty ? codes[i] : 0,
-            maxTemp: maxes.isNotEmpty ? maxes[i] : 0,
-            minTemp: mins.isNotEmpty ? mins[i] : 0,
+            code: i < codes.length ? codes[i].toInt() : 0,
+            maxTemp: i < maxes.length ? maxes[i].toDouble() : 0,
+            minTemp: i < mins.length ? mins[i].toDouble() : 0,
           ),
         );
       }
+      if (!mounted) return;
+      setState(() {
+        _days = days;
+        _locationLabel = label;
+        _loading = false;
+      });
+    } catch (_) {
       if (mounted) {
         setState(() {
-          _days = days;
           _loading = false;
+          _locationLabel = label;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -697,14 +734,44 @@ class _WeatherWidgetCompactState extends State<WeatherWidgetCompact> {
       return const Text('Météo indisponible', style: TextStyle(fontSize: 12));
     }
 
-    return SizedBox(
-      height: 60,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _days.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (_, i) => _DayChipCompact(day: _days[i]),
-      ),
+    final today = _days.first;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.place_outlined, size: 14, color: Color(0xFF0288D1)),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                _locationLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+              ),
+            ),
+            Text(
+              '${today.maxTemp.round()}° / ${today.minTemp.round()}°',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0288D1),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 68,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _days.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (_, i) => _DayChipCompact(day: _days[i]),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -730,46 +797,22 @@ class _WeatherDayCompact {
     final today = DateTime(now.year, now.month, now.day);
     if (d == today) return 'Auj.';
     if (d == today.add(const Duration(days: 1))) return 'Dem.';
-    return w[d.weekday - 1];
+    return w[d.weekday % 7];
   }
 
-  String get icon {
-    switch (code) {
-      case 0:
-        return '☀️';
-      case 1:
-        return '🌤️';
-      case 2:
-        return '⛅';
-      case 3:
-        return '☁️';
-      case 45:
-      case 48:
-        return '🌫️';
-      case 51:
-      case 53:
-      case 55:
-      case 56:
-      case 57:
-      case 61:
-      case 63:
-      case 65:
-      case 80:
-      case 81:
-      case 82:
-        return '🌧️';
-      case 71:
-      case 73:
-      case 75:
-      case 77:
-        return '❄️';
-      case 95:
-      case 96:
-      case 99:
-        return '⛈️';
-      default:
-        return '☀️';
+  IconData get iconData {
+    if (code == 0) return Icons.wb_sunny_outlined;
+    if (code <= 2) return Icons.wb_cloudy_outlined;
+    if (code == 3) return Icons.cloud_outlined;
+    if (code == 45 || code == 48) return Icons.foggy;
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+      return Icons.grain;
     }
+    if ((code >= 71 && code <= 77) || code == 85 || code == 86) {
+      return Icons.ac_unit;
+    }
+    if (code >= 95) return Icons.thunderstorm_outlined;
+    return Icons.cloud_outlined;
   }
 }
 
@@ -780,26 +823,36 @@ class _DayChipCompact extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 56,
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      width: 60,
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primaryContainer
-            .withValues(alpha: 0.3),
+        color: Theme.of(context)
+            .colorScheme
+            .primaryContainer
+            .withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(day.icon, style: const TextStyle(fontSize: 20)),
-          const SizedBox(height: 4),
+          Icon(day.iconData, size: 18, color: const Color(0xFF0288D1)),
+          const SizedBox(height: 2),
           Text(
             day.label,
             style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 2),
           Text(
-            '${day.maxTemp.round()}°/${day.minTemp.round()}°',
-            style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600),
+            '${day.maxTemp.round()}°',
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+          ),
+          Text(
+            '${day.minTemp.round()}°',
+            style: TextStyle(
+              fontSize: 9,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
