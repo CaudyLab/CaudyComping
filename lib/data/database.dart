@@ -404,7 +404,7 @@ class AppDatabase {
   // ------------------------------------------------------------- Recettes
 
   static const String _builtinRecipesKey = 'builtin_recipes_v1';
-  static const String _builtinRecipesVersion = '2';
+  static const String _builtinRecipesVersion = '3';
 
   /// Insère les recettes de camping fournies avec l'application.
   ///
@@ -433,6 +433,13 @@ class AppDatabase {
           recipe.toMap(),
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
+        for (final photo in recipe.photos) {
+          await txn.insert(
+            'recipe_photos',
+            photo.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
         for (final product in recipe.products) {
           await txn.insert(
             'recipe_products',

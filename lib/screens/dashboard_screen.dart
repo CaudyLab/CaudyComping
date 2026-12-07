@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../providers/auth_provider.dart';
 import '../services/location_service.dart';
-import '../services/photo_service.dart';
 import '../widgets/profile_action.dart';
 import 'tracking_screen.dart';
 
@@ -16,6 +15,9 @@ class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.onNavigate});
 
   final ValueChanged<int> onNavigate;
+
+  /// Notificateur global pour le fond d'écran (modifié depuis les paramètres/profil).
+  static final ValueNotifier<String?> backgroundNotifier = ValueNotifier<String?>(null);
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -42,6 +44,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   void initState() {
     super.initState();
     _loadCustomBackground();
+    DashboardScreen.backgroundNotifier.addListener(_onBackgroundChanged);
     _galleryController = AnimationController(
       duration: const Duration(milliseconds: 400),
       vsync: this,
@@ -52,8 +55,14 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
+  void _onBackgroundChanged() {
+    if (!mounted) return;
+    setState(() => _customBackgroundPath = DashboardScreen.backgroundNotifier.value);
+  }
+
   @override
   void dispose() {
+    DashboardScreen.backgroundNotifier.removeListener(_onBackgroundChanged);
     _galleryController.dispose();
     super.dispose();
   }
@@ -61,29 +70,13 @@ class _DashboardScreenState extends State<DashboardScreen>
   Future<void> _loadCustomBackground() async {
     final prefs = await SharedPreferences.getInstance();
     final path = prefs.getString('dashboard_background');
-    if (path != null && await File(path).exists()) {
-      setState(() => _customBackgroundPath = path);
-    }
-  }
-
-  Future<void> _saveCustomBackground(String path) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('dashboard_background', path);
-  }
-
-  Future<void> _pickBackgroundImage() async {
-    final provider = context.read<PhotoService>();
-    final files = await provider.pickPhotos(fromCamera: false);
-    if (files.isNotEmpty && mounted) {
-      final file = await provider.fileFor(files.first);
-      if (await file.exists()) {
-        setState(() => _customBackgroundPath = file.path);
-        await _saveCustomBackground(file.path);
-      }
-    }
+    final resolved = (path != null && await File(path).exists()) ? path : null;
+    DashboardScreen.backgroundNotifier.value = resolved;
+    if (mounted) setState(() => _customBackgroundPath = resolved);
   }
 
   void _resetBackground() {
+    DashboardScreen.backgroundNotifier.value = null;
     setState(() => _customBackgroundPath = null);
     SharedPreferences.getInstance().then(
       (p) => p.remove('dashboard_background'),
@@ -129,7 +122,6 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final profile = context.watch<AuthProvider>().profile;
     final greeting = _greeting(profile?.name);
     final dateLabel = _dateLabel();
@@ -139,73 +131,52 @@ class _DashboardScreenState extends State<DashboardScreen>
         children: [
           // ========== FOND PLEIN ÉCRAN ==========
           _buildBackground(),
-
-          // ========== CONTENU PRINCIPAL ==========
-          NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              if (notification is ScrollStartNotification &&
-                  notification.metrics.pixels == 0 &&
-                  notification.dragDetails != null) {
-                // Détection du geste de tirage vers le bas pour ouvrir la galerie
-              }
-              return false;
-            },
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: MediaQuery.sizeOf(context).height,
+          // ========== CONTENU PRINCIPAL (FIXE, SANS SCROLL) ==========
+          SafeArea(
+            child: Column(
+              children: [
+                _buildGreetingArea(greeting, dateLabel),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      if (_widgetPositions.containsKey('weather'))
+                        _DraggableWidget(
+                          key: const ValueKey('weather'),
+                          initialPosition: _widgetPositions['weather']!,
+                          onPositionChanged: (pos) => setState(
+                            () => _widgetPositions['weather'] = pos,
+                          ),
+                          onRemove: () => _removeWidget('weather'),
+                          child: const _CompactWeatherWidget(),
+                        ),
+                      if (_widgetPositions.containsKey('actions'))
+                        _DraggableWidget(
+                          key: const ValueKey('actions'),
+                          initialPosition: _widgetPositions['actions']!,
+                          onPositionChanged: (pos) => setState(
+                            () => _widgetPositions['actions'] = pos,
+                          ),
+                          onRemove: () => _removeWidget('actions'),
+                          child: _ActionButtonsWidget(
+                            onNavigate: widget.onNavigate,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-                child: Column(
-                  children: [
-                    // Zone de salutation en haut
-                    _buildGreetingArea(greeting, dateLabel),
-
-                    // Espace pour les widgets flottants
-                    SizedBox(
-                      height: MediaQuery.sizeOf(context).height * 0.6,
-                      child: Stack(
-                        children: [
-                          // Widget Météo (draggable)
-                          if (_widgetPositions.containsKey('weather'))
-                            _DraggableWidget(
-                              key: const ValueKey('weather'),
-                              initialPosition: _widgetPositions['weather']!,
-                              onPositionChanged: (pos) => setState(
-                                () => _widgetPositions['weather'] = pos,
-                              ),
-                              onRemove: () => _removeWidget('weather'),
-                              child: const _CompactWeatherWidget(),
-                            ),
-
-                          // Widget Actions (draggable)
-                          if (_widgetPositions.containsKey('actions'))
-                            _DraggableWidget(
-                              key: const ValueKey('actions'),
-                              initialPosition: _widgetPositions['actions']!,
-                              onPositionChanged: (pos) => setState(
-                                () => _widgetPositions['actions'] = pos,
-                              ),
-                              onRemove: () => _removeWidget('actions'),
-                              child: _ActionButtonsWidget(
-                                onNavigate: widget.onNavigate,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-
-                    // Indicateur de glisser pour la galerie
-                    _buildDragIndicator(),
-
-                    const SizedBox(height: 100), // Espace bas
-                  ],
+                GestureDetector(
+                  onTap: () {
+                    _galleryController.forward();
+                    setState(() => _showWidgetGallery = true);
+                  },
+                  child: _buildDragIndicator(),
                 ),
-              ),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
 
-          // ========== GALERIE DE WIDGETS (Bottom Sheet animé) ==========
+          // ========== GALERIE DE WIDGETS ==========
           AnimatedBuilder(
             animation: _galleryAnimation,
             builder: (context, child) {
@@ -214,22 +185,6 @@ class _DashboardScreenState extends State<DashboardScreen>
               }
               return _buildWidgetGallery();
             },
-          ),
-
-          // ========== BOUTON CHANGER FOND (FAB) ==========
-          Positioned(
-            bottom: 24,
-            right: 24,
-            child: FloatingActionButton(
-              heroTag: 'change_bg',
-              onPressed: _pickBackgroundImage,
-              backgroundColor: theme.colorScheme.primaryContainer,
-              tooltip: 'Changer le fond d\'écran',
-              child: Icon(
-                Icons.wallpaper,
-                color: theme.colorScheme.onPrimaryContainer,
-              ),
-            ),
           ),
         ],
       ),
@@ -859,7 +814,6 @@ class _ActionButtonsWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final buttons = [
       _ActionBtnData(
         icon: Icons.map_outlined,
@@ -890,6 +844,7 @@ class _ActionButtonsWidget extends StatelessWidget {
       ),
     ];
 
+    final theme = Theme.of(context);
     return Container(
       width: 320,
       padding: const EdgeInsets.all(16),
