@@ -17,7 +17,10 @@ import 'plan_itinerary_screen.dart';
 import 'spot_detail_screen.dart';
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key});
+  const MapScreen({super.key, this.initialCenter, this.initialZoom});
+
+  final LatLng? initialCenter;
+  final double? initialZoom;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -47,7 +50,14 @@ class _MapScreenState extends State<MapScreen> {
   void initState() {
     super.initState();
     context.read<MapFocus>().addListener(_onFocus);
-    _locateMe(silent: true);
+    if (widget.initialCenter != null) {
+      _center = widget.initialCenter!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _mapController.move(_center, widget.initialZoom ?? 13);
+      });
+    } else {
+      _locateMe(silent: true);
+    }
     _positionSubscription = context
         .read<LocationService>()
         .positionStream()

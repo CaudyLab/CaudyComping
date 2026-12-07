@@ -9,6 +9,7 @@ import '../providers/auth_provider.dart';
 import '../services/location_service.dart';
 import '../widgets/profile_action.dart';
 import 'tracking_screen.dart';
+import 'assistant_screen.dart';
 
 /// Écran d'accueil repensé : fond plein écran + widgets flottants + galerie accessible par glisser.
 class DashboardScreen extends StatefulWidget {
@@ -363,6 +364,20 @@ class _DashboardScreenState extends State<DashboardScreen>
         onTap: () {
           _closeGallery();
           widget.onNavigate(4);
+        },
+      ),
+      _GalleryWidgetItem(
+        id: 'assistant',
+        title: 'Assistant IA',
+        icon: Icons.auto_awesome_outlined,
+        color: const Color(0xFF6A1B9A),
+        isAction: true,
+        onTap: () {
+          _closeGallery();
+          Navigator.push<void>(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const AssistantScreen()),
+          );
         },
       ),
     ];
@@ -894,6 +909,17 @@ class _ActionButtonsWidget extends StatelessWidget {
         label: 'Accessoires',
         color: const Color(0xFFF9A825),
         onTap: () => onNavigate(5),
+      ),
+      _ActionBtnData(
+        icon: Icons.auto_awesome_outlined,
+        label: 'Assistant IA',
+        color: const Color(0xFF6A1B9A),
+        onTap: () {
+          Navigator.push<void>(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const AssistantScreen()),
+          );
+        },
       ),
     ];
 
