@@ -15,8 +15,10 @@ void main() {
       );
     });
 
-    test('chaque recette a des étapes et des produits à cocher', () {
+    test('chaque recette a des photos, des produits et des étapes', () {
       for (final recipe in recipes) {
+        expect(recipe.photos, isNotEmpty, reason: recipe.title);
+        expect(recipe.coverAssetPath, isNotNull, reason: recipe.title);
         expect(recipe.description.trim(), isNotEmpty, reason: recipe.title);
         expect(recipe.products, isNotEmpty, reason: recipe.title);
         expect(recipe.servings, greaterThan(0), reason: recipe.title);

@@ -15,18 +15,18 @@ class RecipePhoto {
   });
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'recipeId': recipeId,
-        'fileName': fileName,
-        'createdAt': createdAt.millisecondsSinceEpoch,
-      };
+    'id': id,
+    'recipeId': recipeId,
+    'fileName': fileName,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+  };
 
   factory RecipePhoto.fromMap(Map<String, Object?> map) => RecipePhoto(
-        id: map['id'] as String,
-        recipeId: map['recipeId'] as String,
-        fileName: map['fileName'] as String,
-        createdAt: DateTime.fromMillisecondsSinceEpoch(map['createdAt'] as int),
-      );
+    id: map['id'] as String,
+    recipeId: map['recipeId'] as String,
+    fileName: map['fileName'] as String,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(map['createdAt'] as int),
+  );
 }
 
 /// Un produit ou ingrédient nécessaire à la recette.
@@ -64,22 +64,22 @@ class RecipeProduct {
   }
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'recipeId': recipeId,
-        'name': name,
-        'quantity': quantity,
-        'isChecked': isChecked ? 1 : 0,
-        'position': position,
-      };
+    'id': id,
+    'recipeId': recipeId,
+    'name': name,
+    'quantity': quantity,
+    'isChecked': isChecked ? 1 : 0,
+    'position': position,
+  };
 
   factory RecipeProduct.fromMap(Map<String, Object?> map) => RecipeProduct(
-        id: map['id'] as String,
-        recipeId: map['recipeId'] as String,
-        name: map['name'] as String,
-        quantity: (map['quantity'] as String?) ?? '',
-        isChecked: (map['isChecked'] as int?) == 1,
-        position: (map['position'] as int?) ?? 0,
-      );
+    id: map['id'] as String,
+    recipeId: map['recipeId'] as String,
+    name: map['name'] as String,
+    quantity: (map['quantity'] as String?) ?? '',
+    isChecked: (map['isChecked'] as int?) == 1,
+    position: (map['position'] as int?) ?? 0,
+  );
 }
 
 /// Une recette complète, prête à cuisiner au camping.
@@ -108,13 +108,21 @@ class Recipe {
 
   String? get coverFileName => photos.isEmpty ? null : photos.first.fileName;
 
+  /// Chemin de l'asset embarqué pour une recette intégrée (photo sans fichier).
+  String? photoAssetPath(RecipePhoto photo) =>
+      photo.recipeId.startsWith('builtin-')
+      ? 'assets/images/${photo.fileName}'
+      : null;
+
+  String? get coverAssetPath =>
+      photos.isEmpty ? null : photoAssetPath(photos.first);
+
   int get checkedProducts => products.where((p) => p.isChecked).length;
 
   double get productsProgress =>
       products.isEmpty ? 0 : checkedProducts / products.length;
 
-  String get servingsLabel =>
-      '$servings personne${servings > 1 ? 's' : ''}';
+  String get servingsLabel => '$servings personne${servings > 1 ? 's' : ''}';
 
   String get durationLabel {
     if (durationMinutes <= 0) return 'Durée libre';
@@ -148,14 +156,14 @@ class Recipe {
   }
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'title': title,
-        'description': description,
-        'servings': servings,
-        'durationMinutes': durationMinutes,
-        'createdAt': createdAt.millisecondsSinceEpoch,
-        'updatedAt': updatedAt.millisecondsSinceEpoch,
-      };
+    'id': id,
+    'title': title,
+    'description': description,
+    'servings': servings,
+    'durationMinutes': durationMinutes,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+    'updatedAt': updatedAt.millisecondsSinceEpoch,
+  };
 
   factory Recipe.fromMap(
     Map<String, Object?> map, {

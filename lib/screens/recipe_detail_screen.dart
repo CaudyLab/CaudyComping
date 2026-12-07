@@ -39,9 +39,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   Future<void> _edit() async {
     final changed = await Navigator.push<bool>(
       context,
-      MaterialPageRoute<bool>(
-        builder: (_) => AddRecipeScreen(recipe: _recipe),
-      ),
+      MaterialPageRoute<bool>(builder: (_) => AddRecipeScreen(recipe: _recipe)),
     );
     if (changed == true) {
       await _refresh();
@@ -76,7 +74,8 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final allChecked = _recipe.products.isNotEmpty &&
+    final allChecked =
+        _recipe.products.isNotEmpty &&
         _recipe.checkedProducts == _recipe.products.length;
 
     return Scaffold(
@@ -119,6 +118,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                             itemCount: _recipe.photos.length,
                             itemBuilder: (context, index) => LocalPhoto(
                               fileName: _recipe.photos[index].fileName,
+                              assetPath: _recipe.photoAssetPath(
+                                _recipe.photos[index],
+                              ),
                             ),
                           ),
                           Positioned(
@@ -165,7 +167,8 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                         ),
                         _MetaChip(
                           icon: Icons.checklist,
-                          label: '${_recipe.products.length} produit'
+                          label:
+                              '${_recipe.products.length} produit'
                               '${_recipe.products.length > 1 ? 's' : ''}',
                         ),
                       ],
@@ -199,7 +202,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                                     onPressed: () =>
                                         _setAllProducts(!allChecked),
                                     child: Text(
-                                      allChecked ? 'Tout décocher' : 'Tout cocher',
+                                      allChecked
+                                          ? 'Tout décocher'
+                                          : 'Tout cocher',
                                       style: const TextStyle(fontSize: 12),
                                     ),
                                   ),
@@ -246,8 +251,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                               ),
                             ] else
                               Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
                                 child: Text(
                                   'Aucun produit listé. Modifiez la recette '
                                   'pour ajouter les ingrédients et le matériel.',

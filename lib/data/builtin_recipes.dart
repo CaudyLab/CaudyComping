@@ -6,7 +6,15 @@ import '../models/recipe.dart';
 /// AppDatabase.ensureBuiltinRecipes). L'utilisateur peut ensuite les modifier
 /// ou les supprimer : elles ne réapparaissent pas au lancement suivant.
 List<Recipe> builtinCampingRecipes(DateTime now) {
-  return [
+  const photosBySlug = <String, String>{
+    'pates-thon': 'pates-thon.jpg',
+    'chili-sin-carne': 'chili.jpg',
+    'riz-coco-curry': 'riz-coco-curry.jpg',
+    'omelette-herbes': 'omelette.jpg',
+    'porridge-pomme': 'porridge.jpg',
+    'poelee-montagnarde': 'poelee-saucisses.jpg',
+  };
+  final recipes = <Recipe>[
     _recipe(
       slug: 'pates-thon',
       title: 'Pâtes tomate-thon du bivouac',
@@ -149,6 +157,25 @@ List<Recipe> builtinCampingRecipes(DateTime now) {
       now: now,
     ),
   ];
+
+  return [
+    for (final recipe in recipes)
+      _withCover(recipe, photosBySlug[recipe.id.replaceFirst('builtin-', '')]),
+  ];
+}
+
+Recipe _withCover(Recipe recipe, String? fileName) {
+  if (fileName == null) return recipe;
+  return recipe.copyWith(
+    photos: [
+      RecipePhoto(
+        id: '${recipe.id}-photo',
+        recipeId: recipe.id,
+        fileName: fileName,
+        createdAt: recipe.updatedAt,
+      ),
+    ],
+  );
 }
 
 Recipe _recipe({

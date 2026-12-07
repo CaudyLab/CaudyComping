@@ -28,9 +28,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
   Future<void> _openRecipe([Recipe? recipe]) async {
     await Navigator.push<void>(
       context,
-      MaterialPageRoute<void>(
-        builder: (_) => AddRecipeScreen(recipe: recipe),
-      ),
+      MaterialPageRoute<void>(builder: (_) => AddRecipeScreen(recipe: recipe)),
     );
   }
 
@@ -70,38 +68,33 @@ class _RecipesScreenState extends State<RecipesScreen> {
             child: provider.loading
                 ? const Center(child: CircularProgressIndicator())
                 : provider.error != null
-                    ? Center(child: Text(provider.error!))
-                    : recipes.isEmpty
-                        ? _EmptyRecipes(
-                            hasQuery: query.isNotEmpty,
-                            onAdd: _openRecipe,
-                          )
-                        : RefreshIndicator(
-                            onRefresh: provider.load,
-                            child: GridView.builder(
-                              padding:
-                                  const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                              gridDelegate:
-                                  const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 260,
-                                mainAxisExtent: 268,
-                                crossAxisSpacing: 12,
-                                mainAxisSpacing: 12,
-                              ),
-                              itemCount: recipes.length,
-                              itemBuilder: (context, index) => _RecipeCard(
-                                recipe: recipes[index],
-                                onTap: () => Navigator.push<void>(
-                                  context,
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => RecipeDetailScreen(
-                                      recipe: recipes[index],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                ? Center(child: Text(provider.error!))
+                : recipes.isEmpty
+                ? _EmptyRecipes(hasQuery: query.isNotEmpty, onAdd: _openRecipe)
+                : RefreshIndicator(
+                    onRefresh: provider.load,
+                    child: GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 260,
+                            mainAxisExtent: 268,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
                           ),
+                      itemCount: recipes.length,
+                      itemBuilder: (context, index) => _RecipeCard(
+                        recipe: recipes[index],
+                        onTap: () => Navigator.push<void>(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                RecipeDetailScreen(recipe: recipes[index]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -143,7 +136,10 @@ class _RecipeCard extends StatelessWidget {
                         color: theme.colorScheme.onPrimaryContainer,
                       ),
                     )
-                  : LocalPhoto(fileName: recipe.photos.first.fileName),
+                  : LocalPhoto(
+                      fileName: recipe.photos.first.fileName,
+                      assetPath: recipe.coverAssetPath,
+                    ),
             ),
             Expanded(
               child: Padding(
@@ -237,11 +233,14 @@ class _EmptyRecipes extends StatelessWidget {
             Icon(
               Icons.restaurant_menu,
               size: 64,
-              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.6),
+              color: Theme.of(context).colorScheme.primary
+                  .withValues(alpha: 0.6),
             ),
             const SizedBox(height: 16),
             Text(
-              hasQuery ? 'Aucune recette trouvée' : 'Aucune recette pour le moment',
+              hasQuery
+                  ? 'Aucune recette trouvée'
+                  : 'Aucune recette pour le moment',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
             ),
@@ -250,7 +249,7 @@ class _EmptyRecipes extends StatelessWidget {
               hasQuery
                   ? 'Essayez un autre mot-clé.'
                   : 'Ajoutez vos recettes de camping : photos, étapes et '
-                      'liste des produits nécessaires.',
+                        'liste des produits nécessaires.',
               textAlign: TextAlign.center,
             ),
             if (!hasQuery) ...[

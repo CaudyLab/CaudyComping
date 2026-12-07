@@ -55,10 +55,10 @@ class DashboardScreen extends StatelessWidget {
     final moment = hour < 6
         ? 'Bonne nuit'
         : hour < 12
-            ? 'Bonjour'
-            : hour < 18
-                ? 'Bon après-midi'
-                : 'Bonsoir';
+        ? 'Bonjour'
+        : hour < 18
+        ? 'Bon après-midi'
+        : 'Bonsoir';
     if (name == null || name.trim().isEmpty) return moment;
     return '$moment, ${name.trim().split(RegExp(r'\s+')).first}';
   }
@@ -250,7 +250,9 @@ class DashboardScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  ...spots.take(3).map(
+                  ...spots
+                      .take(3)
+                      .map(
                         (spot) => Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: _SpotRow(
@@ -328,8 +330,10 @@ class _HeroHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xE6FFFFFF),
                     borderRadius: BorderRadius.circular(100),
@@ -370,11 +374,7 @@ class _HeroHeader extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.icon,
-    required this.label,
-    this.action,
-  });
+  const _SectionTitle({required this.icon, required this.label, this.action});
 
   final IconData icon;
   final String label;
@@ -389,9 +389,7 @@ class _SectionTitle extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: Theme.of(context)
-                .textTheme
-                .titleMedium
+            style: Theme.of(context).textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
@@ -539,7 +537,7 @@ class _TripReadyCard extends StatelessWidget {
     final budgetLabel = budget <= 0
         ? 'Aucun budget renseigné'
         : 'Budget estimé : ${NumberFormat('#,##0.00', 'fr_FR').format(budget)} €'
-            .replaceAll('.', ',');
+              .replaceAll('.', ',');
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(18),
@@ -578,9 +576,7 @@ class _TripReadyCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      count == 0
-                          ? 'Vous êtes prêt à partir.'
-                          : budgetLabel,
+                      count == 0 ? 'Vous êtes prêt à partir.' : budgetLabel,
                       style: theme.textTheme.bodySmall,
                     ),
                   ],
@@ -627,7 +623,10 @@ class _LastRecipeCard extends StatelessWidget {
                           color: theme.colorScheme.onPrimaryContainer,
                         ),
                       )
-                    : LocalPhoto(fileName: recipe.photos.first.fileName),
+                    : LocalPhoto(
+                        fileName: recipe.photos.first.fileName,
+                        assetPath: recipe.coverAssetPath,
+                      ),
               ),
               Expanded(
                 child: Padding(
@@ -687,8 +686,8 @@ class _SpotRow extends StatelessWidget {
           child: Row(
             children: [
               CircleAvatar(
-                backgroundColor:
-                    Color(spot.category.colorValue).withValues(alpha: 0.16),
+                backgroundColor: Color(spot.category.colorValue)
+                    .withValues(alpha: 0.16),
                 child: Text(spot.category.emoji),
               ),
               const SizedBox(width: 12),

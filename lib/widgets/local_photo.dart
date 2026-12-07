@@ -14,6 +14,7 @@ class LocalPhoto extends StatefulWidget {
     this.width,
     this.height,
     this.borderRadius,
+    this.assetPath,
   });
 
   final String fileName;
@@ -21,6 +22,7 @@ class LocalPhoto extends StatefulWidget {
   final double? width;
   final double? height;
   final BorderRadius? borderRadius;
+  final String? assetPath;
 
   @override
   State<LocalPhoto> createState() => _LocalPhotoState();
@@ -29,8 +31,7 @@ class LocalPhoto extends StatefulWidget {
 class _LocalPhotoState extends State<LocalPhoto> {
   late Future<File> _file = _load();
 
-  Future<File> _load() =>
-      context.read<PhotoService>().fileFor(widget.fileName);
+  Future<File> _load() => context.read<PhotoService>().fileFor(widget.fileName);
 
   @override
   void didUpdateWidget(covariant LocalPhoto oldWidget) {
@@ -48,6 +49,14 @@ class _LocalPhotoState extends State<LocalPhoto> {
         if (snapshot.hasData) {
           return Image.file(
             snapshot.data!,
+            fit: widget.fit,
+            width: widget.width,
+            height: widget.height,
+          );
+        }
+        if (widget.assetPath != null) {
+          return Image.asset(
+            widget.assetPath!,
             fit: widget.fit,
             width: widget.width,
             height: widget.height,
