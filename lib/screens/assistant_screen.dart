@@ -1,8 +1,4 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/recipes_provider.dart';
@@ -69,7 +65,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
         await _createRecipe(action);
         return;
       case 'search_map':
-        await _searchMap(action.query ?? '');
+        await _openMapSearch(action.query ?? '', nearby: action.nearby);
         return;
       default:
         return;
@@ -114,48 +110,22 @@ class _AssistantScreenState extends State<AssistantScreen> {
     );
   }
 
-  Future<void> _searchMap(String query) async {
+  Future<void> _openMapSearch(String query, {required bool nearby}) async {
     final q = query.trim();
-    if (q.isEmpty) return;
-    try {
-      final uri = Uri.parse(
-        'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${Uri.encodeQueryComponent(q)}',
-      );
-      final client = HttpClient();
-      final req = await client.getUrl(uri);
-      req.headers.set(HttpHeaders.userAgentHeader, 'CaudyComping/1.0 (contact: app)');
-      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final resp = await req.close().timeout(const Duration(seconds: 10));
-      final body = await resp.transform(utf8.decoder).join();
-      client.close();
-      final list = (jsonDecode(body) as List).cast<dynamic>();
-      if (list.isEmpty) {
-        if (!mounted) return;
-        setState(() {
-          _messages.add(const _Msg(fromUser: false, text: 'Aucun lieu trouvé sur la carte.'));
-        });
-        return;
-      }
-      final first = list.first as Map<String, dynamic>;
-      final lat = double.parse(first['lat'].toString());
-      final lon = double.parse(first['lon'].toString());
-      final name = (first['display_name'] ?? q).toString();
-      if (!mounted) return;
-      setState(() {
-        _messages.add(_Msg(fromUser: false, text: 'Lieu trouvé : $name'));
-      });
-      Navigator.push<void>(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => MapScreen(initialCenter: LatLng(lat, lon), initialZoom: 13),
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _messages.add(const _Msg(fromUser: false, text: 'Recherche carte indisponible pour le moment.'));
-      });
+    if (q.isEmpty) {
+      await _askMapSearch();
+      return;
     }
+    if (!mounted) return;
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => MapScreen(
+          initialSearchQuery: q,
+          initialSearchNearby: nearby,
+        ),
+      ),
+    );
   }
 
   @override
@@ -195,6 +165,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   avatar: const Icon(Icons.map_outlined, size: 18),
                   label: const Text('Recherche carte'),
                   onPressed: _askMapSearch,
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.near_me_outlined, size: 18),
+                  label: const Text('Autour de moi'),
+                  onPressed: _askNearbySearch,
                 ),
               ],
             ),
@@ -284,7 +259,38 @@ class _AssistantScreenState extends State<AssistantScreen> {
     );
     c.dispose();
     if (value == null || value.trim().isEmpty) return;
-    await _send('Recherche sur la carte: ${value.trim()}');
+    await _send('carte: ${value.trim()}');
+  }
+
+  Future<void> _askNearbySearch() async {
+    final c = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Chercher autour de moi'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Ex: médecin, pharmacie, garage, camping...',
+          ),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, c.text),
+            child: const Text('Rechercher'),
+          ),
+        ],
+      ),
+    );
+    c.dispose();
+    if (value == null || value.trim().isEmpty) return;
+    await _send('autour: ${value.trim()}');
   }
 
   Future<void> _openAiSettings() async {

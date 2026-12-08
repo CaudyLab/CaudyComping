@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 
+import '../models/spot.dart';
 import '../providers/app_state.dart';
 import '../services/location_service.dart';
 import '../utils/geo.dart';
@@ -20,10 +21,22 @@ import 'plan_itinerary_screen.dart';
 import 'spot_detail_screen.dart';
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key, this.initialCenter, this.initialZoom});
+  const MapScreen({
+    super.key,
+    this.initialCenter,
+    this.initialZoom,
+    this.initialSearchQuery,
+    this.initialSearchNearby = false,
+  });
 
   final LatLng? initialCenter;
   final double? initialZoom;
+
+  /// Lance automatiquement une recherche à l'ouverture (utilisé par l'IA).
+  final String? initialSearchQuery;
+
+  /// Si vrai, la recherche est faite autour de la position GPS.
+  final bool initialSearchNearby;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -71,6 +84,15 @@ class _MapScreenState extends State<MapScreen> {
             _myPosition = LatLng(position.latitude, position.longitude);
           });
         });
+
+    final initialSearch = widget.initialSearchQuery?.trim();
+    if (initialSearch != null && initialSearch.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _runSearch(initialSearch, nearby: widget.initialSearchNearby);
+        }
+      });
+    }
   }
 
   @override
@@ -133,11 +155,17 @@ class _MapScreenState extends State<MapScreen> {
     controller.dispose();
     if (mode == null || !mounted) return;
     final isNearby = mode.startsWith('nearby:');
-    final query = mode.replaceFirst('nearby:', '').replaceFirst('place:', '').trim();
+    final query =
+        mode.replaceFirst('nearby:', '').replaceFirst('place:', '').trim();
     if (query.isEmpty) return;
 
-    if (isNearby) {
-      await _searchNearbyService(query);
+    await _runSearch(query, nearby: isNearby);
+  }
+
+  Future<void> _runSearch(String query, {required bool nearby}) async {
+    if (!mounted) return;
+    if (nearby) {
+      await _searchNearbyService(query.trim());
       return;
     }
 
@@ -163,7 +191,16 @@ class _MapScreenState extends State<MapScreen> {
       final name = (first['display_name'] ?? query).toString();
       final target = LatLng(lat, lon);
       if (!mounted) return;
-      setState(() => _center = target);
+      setState(() {
+        _center = target;
+        _foundPlaces = [
+          _FoundPlace(
+            name: name.split(',').first.trim(),
+            detail: name,
+            point: target,
+          ),
+        ];
+      });
       _mapController.move(target, 13);
       _snack('Lieu trouvé : $name');
     } catch (_) {
@@ -172,20 +209,27 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _searchNearbyService(String query) async {
+    if (_myPosition == null) {
+      await _locateMe(silent: true);
+    }
     final origin = _myPosition ?? _center;
     try {
       final delta = 0.18;
       final viewbox =
           '${origin.longitude - delta},${origin.latitude + delta},${origin.longitude + delta},${origin.latitude - delta}';
       final uri = Uri.parse(
-        'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=12'
-        '&q=${Uri.encodeQueryComponent(query)}&viewbox=$viewbox&bounded=1',
+        'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=15'
+        '&q=${Uri.encodeQueryComponent(query)}&viewbox=$viewbox&bounded=1'
+        '&addressdetails=1',
       );
       final client = HttpClient();
       final req = await client.getUrl(uri);
-      req.headers.set(HttpHeaders.userAgentHeader, 'CaudyComping/1.0 (contact: app)');
+      req.headers.set(
+        HttpHeaders.userAgentHeader,
+        'CaudyComping/1.0 (contact: app)',
+      );
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final resp = await req.close().timeout(const Duration(seconds: 12));
+      final resp = await req.close().timeout(const Duration(seconds: 15));
       final body = await resp.transform(utf8.decoder).join();
       client.close();
       final list = (jsonDecode(body) as List).cast<dynamic>();
@@ -195,24 +239,110 @@ class _MapScreenState extends State<MapScreen> {
         final lat = double.tryParse(m['lat']?.toString() ?? '');
         final lon = double.tryParse(m['lon']?.toString() ?? '');
         if (lat == null || lon == null) continue;
-        results.add(_FoundPlace(
-          name: (m['display_name'] ?? query).toString().split(',').first.trim(),
-          detail: (m['display_name'] ?? '').toString(),
-          point: LatLng(lat, lon),
-        ));
+        final point = LatLng(lat, lon);
+        final type = (m['type'] ?? '').toString();
+        results.add(
+          _FoundPlace(
+            name: (m['display_name'] ?? query).toString().split(',').first.trim(),
+            detail: (m['display_name'] ?? '').toString(),
+            point: point,
+            distanceMeters: Geo.distanceMeters(
+              origin.latitude,
+              origin.longitude,
+              lat,
+              lon,
+            ),
+            typeLabel: _friendlyType(type),
+          ),
+        );
       }
+      results.sort(
+        (a, b) => (a.distanceMeters ?? double.infinity)
+            .compareTo(b.distanceMeters ?? double.infinity),
+      );
       if (!mounted) return;
       setState(() => _foundPlaces = results);
       if (results.isEmpty) {
         _snack('Aucun résultat pour "$query" autour de vous.');
-        await _openGoogleMapsSearch(query, origin);
+        await _showNoResultSheet(query, origin);
         return;
       }
       _mapController.move(results.first.point, 13);
       _snack('${results.length} résultat(s) pour "$query".');
       _showFoundPlacesSheet(query, origin);
     } catch (_) {
+      if (!mounted) return;
+      setState(() => _foundPlaces = const []);
+      await _showNoResultSheet(query, origin);
+    }
+  }
+
+  String _friendlyType(String type) {
+    switch (type) {
+      case 'doctors':
+        return 'Médecin';
+      case 'pharmacy':
+        return 'Pharmacie';
+      case 'hospital':
+        return 'Hôpital';
+      case 'dentist':
+        return 'Dentiste';
+      case 'veterinary':
+        return 'Vétérinaire';
+      case 'fuel':
+        return 'Station essence';
+      case 'supermarket':
+        return 'Supermarché';
+      case 'restaurant':
+        return 'Restaurant';
+      case 'cafe':
+        return 'Café';
+      case 'camp_site':
+        return 'Camping';
+      case 'car_repair':
+        return 'Garage';
+      case 'police':
+        return 'Police';
+      default:
+        return '';
+    }
+  }
+
+  Future<void> _showNoResultSheet(String query, LatLng origin) async {
+    final openWeb = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                'Aucun résultat dans l’app pour « $query ».',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.travel_explore),
+              title: const Text('Chercher sur Google'),
+              subtitle: const Text('Ouvrir les résultats web dans le navigateur'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.map_outlined),
+              title: const Text('Ouvrir dans Google Maps'),
+              subtitle: const Text('Rechercher autour de ma position'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (openWeb == true) {
       await _openGoogleMapsSearch(query, origin);
+    } else if (openWeb == false) {
+      await _openGoogleSearch(query, origin);
     }
   }
 
@@ -227,45 +357,143 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  Future<void> _openGoogleSearch(String query, LatLng origin) async {
+    final uri = Uri.parse(
+      'https://www.google.com/search?q=${Uri.encodeQueryComponent('$query près de ${origin.latitude},${origin.longitude}')}',
+    );
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      _snack('Recherche indisponible. Vérifiez la connexion.');
+    }
+  }
+
+  Future<void> _openGoogleMapsPlace(_FoundPlace place) async {
+    final uri = Uri.parse(
+      'https://www.google.com/maps/search/?api=1&query=${place.point.latitude},${place.point.longitude}',
+    );
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      _snack('Google Maps indisponible.');
+    }
+  }
+
+  Future<void> _addFoundPlaceToSpots(_FoundPlace place) async {
+    final provider = context.read<SpotsProvider>();
+    final alreadyThere = provider.spots.any(
+      (spot) =>
+          (spot.latitude - place.point.latitude).abs() < 0.00001 &&
+          (spot.longitude - place.point.longitude).abs() < 0.00001,
+    );
+    if (alreadyThere) {
+      _snack('« ${place.name} » est déjà dans tes spots.');
+      return;
+    }
+    await provider.addSpot(
+      name: place.name,
+      category: SpotCategory.autre,
+      note: place.detail,
+      location: place.point,
+    );
+    _snack('Ajouté à ta carte : ${place.name}');
+  }
+
   void _showFoundPlacesSheet(String query, LatLng origin) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('Résultats: $query', style: Theme.of(context).textTheme.titleMedium),
-            ),
-            for (final place in _foundPlaces)
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheetContext).size.height * 0.75,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  'Résultats : $query',
+                  style: Theme.of(sheetContext).textTheme.titleMedium,
+                ),
+              ),
+              for (final place in _foundPlaces)
+                ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: Theme.of(sheetContext)
+                        .colorScheme
+                        .primaryContainer,
+                    child: const Icon(Icons.place_outlined),
+                  ),
+                  title: Text(place.name),
+                  subtitle: Text(
+                    [
+                      if (place.distanceMeters != null)
+                        Geo.formatDistance(place.distanceMeters!),
+                      if (place.typeLabel.isNotEmpty) place.typeLabel,
+                      place.detail,
+                    ].join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Ouvrir dans Google Maps',
+                        onPressed: () => _openGoogleMapsPlace(place),
+                        icon: const Icon(Icons.map_outlined),
+                      ),
+                      IconButton(
+                        tooltip: 'Ajouter à mes spots',
+                        onPressed: () => _addFoundPlaceToSpots(place),
+                        icon: const Icon(Icons.add_location_alt_outlined),
+                      ),
+                    ],
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _mapController.move(place.point, 16);
+                  },
+                ),
+              const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.place_outlined),
-                title: Text(place.name),
-                subtitle: Text(place.detail, maxLines: 2, overflow: TextOverflow.ellipsis),
-                onTap: () {
-                  Navigator.pop(context);
-                  _mapController.move(place.point, 15);
+                leading: const Icon(Icons.playlist_add),
+                title: const Text('Ajouter tous les résultats à mes spots'),
+                onTap: () async {
+                  for (final place in List<_FoundPlace>.of(_foundPlaces)) {
+                    await _addFoundPlaceToSpots(place);
+                  }
                 },
               ),
-            ListTile(
-              leading: const Icon(Icons.map_outlined),
-              title: const Text('Ouvrir dans Google Maps'),
-              onTap: () {
-                Navigator.pop(context);
-                _openGoogleMapsSearch(query, origin);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.clear),
-              title: const Text('Effacer les résultats'),
-              onTap: () {
-                Navigator.pop(context);
-                setState(() => _foundPlaces = const []);
-              },
-            ),
-          ],
+              ListTile(
+                leading: const Icon(Icons.map_outlined),
+                title: const Text('Ouvrir dans Google Maps'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openGoogleMapsSearch(query, origin);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.travel_explore),
+                title: const Text('Chercher sur Google'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openGoogleSearch(query, origin);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.clear),
+                title: const Text('Effacer les résultats'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  setState(() => _foundPlaces = const []);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -468,11 +696,18 @@ class _MapScreenState extends State<MapScreen> {
                     .map(
                       (place) => Marker(
                         point: place.point,
-                        width: 34,
-                        height: 34,
-                        child: GestureDetector(
-                          onTap: () => _mapController.move(place.point, 15),
-                          child: const Icon(Icons.location_on, color: Colors.redAccent, size: 34),
+                        width: 42,
+                        height: 46,
+                        child: Tooltip(
+                          message: place.name,
+                          child: GestureDetector(
+                            onTap: () => _mapController.move(place.point, 16),
+                            child: const Icon(
+                              Icons.location_on,
+                              color: Colors.redAccent,
+                              size: 42,
+                            ),
+                          ),
                         ),
                       ),
                     )
@@ -601,8 +836,17 @@ class _MapScreenState extends State<MapScreen> {
 
 
 class _FoundPlace {
-  const _FoundPlace({required this.name, required this.detail, required this.point});
+  const _FoundPlace({
+    required this.name,
+    required this.detail,
+    required this.point,
+    this.distanceMeters,
+    this.typeLabel = '',
+  });
+
   final String name;
   final String detail;
   final LatLng point;
+  final double? distanceMeters;
+  final String typeLabel;
 }

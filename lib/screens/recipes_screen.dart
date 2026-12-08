@@ -8,7 +8,6 @@ import '../widgets/profile_action.dart';
 import 'add_recipe_screen.dart';
 import 'recipe_detail_screen.dart';
 import '../services/ai_assistant_service.dart';
-import '../services/photo_service.dart';
 
 /// Recettes à cuisiner au camping, avec photos et produits nécessaires.
 class RecipesScreen extends StatefulWidget {
@@ -35,27 +34,11 @@ class _RecipesScreenState extends State<RecipesScreen> {
   }
 
   Future<void> _importRecipeFromPhoto() async {
-    final photoService = context.read<PhotoService>();
-    final recipesProvider = context.read<RecipesProvider>();
-    final fileNames = await photoService.pickPhotos(fromCamera: false);
-    if (fileNames.isEmpty || !mounted) return;
-
-    final recipe = await recipesProvider.create(
-      title: 'Recette importée (photo)',
-      description:
-          'Recette importée depuis une photo. Complète les ingrédients et les étapes.',
-      servings: 2,
-      durationMinutes: 20,
-      photoFiles: fileNames,
-      products: const [RecipeProductDraft(name: 'Ingrédient', quantity: '')],
-    );
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Photo importée. Complète la recette.')),
-    );
-    Navigator.push<void>(
+    await Navigator.push<void>(
       context,
-      MaterialPageRoute<void>(builder: (_) => RecipeDetailScreen(recipe: recipe)),
+      MaterialPageRoute<void>(
+        builder: (_) => const AddRecipeScreen(autoScanPhoto: true),
+      ),
     );
   }
 

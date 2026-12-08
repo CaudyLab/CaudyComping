@@ -47,6 +47,24 @@ class PhotoService {
     }
   }
 
+  /// Choisit une image et la compresse un peu pour la lecture OCR/IA.
+  ///
+  /// Utilisé par l'import de recette depuis une capture d'écran.
+  Future<String?> pickScanPhoto() async {
+    try {
+      final XFile? image = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 72,
+        maxWidth: 1400,
+        maxHeight: 1400,
+      );
+      if (image == null) return null;
+      return await _store(await image.readAsBytes());
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<String> _store(List<int> bytes) async {
     final directory = await _photosDirectory();
     final fileName = '${_uuid.v4()}.jpg';

@@ -5,12 +5,20 @@ import 'package:provider/provider.dart';
 import '../models/recipe.dart';
 import '../providers/recipes_provider.dart';
 import '../services/photo_service.dart';
+import '../services/recipe_photo_service.dart';
 import '../widgets/local_photo.dart';
 
 class AddRecipeScreen extends StatefulWidget {
-  const AddRecipeScreen({super.key, this.recipe});
+  const AddRecipeScreen({
+    super.key,
+    this.recipe,
+    this.autoScanPhoto = false,
+  });
 
   final Recipe? recipe;
+
+  /// Ouvre directement le sélecteur de photo et pré-remplit la recette.
+  final bool autoScanPhoto;
 
   @override
   State<AddRecipeScreen> createState() => _AddRecipeScreenState();
@@ -39,6 +47,7 @@ class _AddRecipeScreenState extends State<AddRecipeScreen> {
           .toList();
 
   bool _saving = false;
+  bool _autofilling = false;
 
   @override
   void initState() {
@@ -51,6 +60,10 @@ class _AddRecipeScreenState extends State<AddRecipeScreen> {
       if (recipe.durationMinutes > 0) {
         _durationController.text = recipe.durationMinutes.toString();
       }
+    } else if (widget.autoScanPhoto) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _autofillFromPhoto();
+      });
     }
   }
 
@@ -72,6 +85,118 @@ class _AddRecipeScreenState extends State<AddRecipeScreen> {
         .pickPhotos(fromCamera: fromCamera);
     if (files.isEmpty || !mounted) return;
     setState(() => _photos.addAll(files));
+  }
+
+  Future<void> _autofillFromPhoto() async {
+    if (_autofilling) return;
+    final photoService = context.read<PhotoService>();
+    final fileName = await photoService.pickScanPhoto();
+    if (fileName == null || !mounted) return;
+
+    setState(() {
+      _photos.add(fileName);
+      _autofilling = true;
+    });
+
+    try {
+      final extraction = await const RecipePhotoService().extract(
+        photos: photoService,
+        fileName: fileName,
+      );
+      if (!mounted) return;
+      _applyExtraction(extraction);
+      _snack(
+        extraction.source == 'ia'
+            ? 'Recette remplie automatiquement par l’IA.'
+            : 'Recette remplie automatiquement depuis la photo.',
+      );
+    } on RecipePhotoException catch (error) {
+      if (!mounted) return;
+      _snack(error.message);
+      await _openAiHint();
+    } catch (_) {
+      if (!mounted) return;
+      _snack('Lecture de la photo impossible. Réessaie avec une photo plus nette.');
+    } finally {
+      if (mounted) setState(() => _autofilling = false);
+    }
+  }
+
+  void _applyExtraction(RecipeExtraction extraction) {
+    setState(() {
+      if (extraction.title.trim().isNotEmpty) {
+        _titleController.text = extraction.title.trim();
+      }
+      if (extraction.servings > 0) {
+        _servingsController.text = extraction.servings.toString();
+      }
+      if (extraction.durationMinutes > 0) {
+        _durationController.text = extraction.durationMinutes.toString();
+      }
+      if (extraction.steps.isNotEmpty) {
+        _descriptionController.text = extraction.steps
+            .asMap()
+            .entries
+            .map((entry) => '${entry.key + 1}. ${entry.value}')
+            .join('\n');
+      } else if (extraction.rawText.trim().isNotEmpty &&
+          _descriptionController.text.trim().isEmpty) {
+        _descriptionController.text = extraction.rawText.trim();
+      }
+
+      if (extraction.ingredients.isNotEmpty) {
+        for (final product in _products) {
+          product.dispose();
+        }
+        _products
+          ..clear()
+          ..addAll(
+            extraction.ingredients.map(
+              (ingredient) => _ProductRow(
+                name: ingredient.name,
+                quantity: ingredient.quantity,
+              ),
+            ),
+          );
+        if (_products.isEmpty) _products.add(_ProductRow());
+      }
+    });
+  }
+
+  Future<void> _openAiHint() async {
+    if (!mounted) return;
+    final configure = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Améliorer la lecture'),
+        content: const Text(
+          'La lecture automatique utilise une IA de vision quand elle est configurée. '
+          'Tu peux renseigner un endpoint compatible OpenAI (ex: OpenAI, OpenRouter, Ollama) '
+          'dans Assistant → réglages IA.\n\n'
+          'Sans IA, l’application utilise un service OCR en ligne gratuit : '
+          'vérifie la connexion et utilise une photo bien cadrée.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Fermer'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Configurer l’IA'),
+          ),
+        ],
+      ),
+    );
+    if (configure == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ouvre l’Assistant (icône baguette) puis les réglages IA pour configurer un modèle de vision.',
+          ),
+        ),
+      );
+    }
   }
 
   void _addProductRow() {
@@ -207,6 +332,32 @@ class _AddRecipeScreenState extends State<AddRecipeScreen> {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: _autofilling ? null : _autofillFromPhoto,
+                icon: _autofilling
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.auto_awesome),
+                label: Text(
+                  _autofilling
+                      ? 'Lecture de la photo...'
+                      : 'Remplir depuis une photo (IA)',
+                ),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Choisis une capture d’écran ou une photo de recette : '
+                'le nom, les ingrédients et les étapes sont remplis automatiquement.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
               ),
               const SizedBox(height: 24),
               const _SectionTitle(

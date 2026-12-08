@@ -47,6 +47,7 @@ class AssistantAction {
     this.recipeSteps,
     this.latitude,
     this.longitude,
+    this.nearby = false,
   });
 
   final String type; // chat | search_spots | create_recipe | search_map
@@ -57,6 +58,9 @@ class AssistantAction {
   final List<String>? recipeSteps;
   final double? latitude;
   final double? longitude;
+
+  /// Vrai si la recherche doit être faite autour de la position GPS.
+  final bool nearby;
 }
 
 class AiAssistantService {
@@ -94,10 +98,10 @@ class AiAssistantService {
           'content': '''
 Tu es l'assistant de l'application Caudy Comping (camping/van/4x4).
 Réponds en français. Retourne UNIQUEMENT un JSON valide avec cette forme:
-{"type":"chat|search_spots|create_recipe|search_map","message":"...","query":"...","recipeTitle":"...","recipeIngredients":["..."],"recipeSteps":["..."],"latitude":null,"longitude":null}
+{"type":"chat|search_spots|create_recipe|search_map","message":"...","query":"...","recipeTitle":"...","recipeIngredients":["..."],"recipeSteps":["..."],"latitude":null,"longitude":null,"nearby":false}
 - search_spots: pour trouver/ajouter des spots/campings/points depuis internet (query = lieu ou besoin).
 - create_recipe: pour créer une recette (remplis recipeTitle, recipeIngredients, recipeSteps).
-- search_map: pour rechercher un lieu sur la carte (query = lieu).
+- search_map: pour rechercher un lieu ou un service sur la carte (query = lieu/service ; mets nearby=true si l'utilisateur demande "autour de moi", "près de moi" ou à proximité de sa position GPS).
 - chat: sinon.
 Ne mets pas de markdown.
 ''',
@@ -134,6 +138,7 @@ Ne mets pas de markdown.
           .toList(),
       latitude: (map['latitude'] as num?)?.toDouble(),
       longitude: (map['longitude'] as num?)?.toDouble(),
+      nearby: map['nearby'] == true || _isNearbyPrompt(prompt),
     );
   }
 
@@ -153,6 +158,26 @@ Ne mets pas de markdown.
   }
 
   AssistantAction _handleLocally(String prompt) {
+    final trimmed = prompt.trim();
+    final lowerPrompt = trimmed.toLowerCase();
+    if (lowerPrompt.startsWith('carte:') ||
+        lowerPrompt.startsWith('nearby:') ||
+        lowerPrompt.startsWith('autour:')) {
+      final nearby = lowerPrompt.startsWith('nearby:') ||
+          lowerPrompt.startsWith('autour:');
+      final q = trimmed.substring(trimmed.indexOf(':') + 1).trim();
+      if (q.isNotEmpty) {
+        return AssistantAction(
+          type: 'search_map',
+          message: nearby
+              ? 'Recherche de « $q » autour de ta position et affichage sur la carte.'
+              : 'Recherche de « $q » sur la carte.',
+          query: q,
+          nearby: nearby,
+        );
+      }
+    }
+
     final p = prompt.toLowerCase();
     if (p.contains('recette') || p.contains('cuisin') || p.contains('manger')) {
       return _localRecipe(prompt);
@@ -172,6 +197,53 @@ Ne mets pas de markdown.
         query: query,
       );
     }
+    const services = <String>[
+      'medecin',
+      'médecin',
+      'docteur',
+      'pharmacie',
+      'pharmacien',
+      'hopital',
+      'hôpital',
+      'dentiste',
+      'garage',
+      'garagiste',
+      'restaurant',
+      'supermarche',
+      'supermarché',
+      'station essence',
+      'coiffeur',
+      'boulangerie',
+      'veterinaire',
+      'vétérinaire',
+      'police',
+      'gendarmerie',
+      'cafe',
+      'café',
+      'hotel',
+      'hôtel',
+      'aire de repos',
+      'laverie',
+      'tabac',
+    ];
+    final service = services.firstWhere(
+      (word) => p.contains(word),
+      orElse: () => '',
+    );
+    if (service.isNotEmpty) {
+      final place = _extractPlace(prompt);
+      final nearby = place == null || _isNearbyPrompt(p);
+      final query = place == null ? service : '$service $place';
+      return AssistantAction(
+        type: 'search_map',
+        message: nearby
+            ? 'Je cherche des « $service » autour de ta position GPS et je les affiche sur la carte.'
+            : 'Je cherche « $query » sur la carte.',
+        query: query,
+        nearby: nearby,
+      );
+    }
+
     if (p.contains('carte') ||
         p.contains('cherche') ||
         p.contains('où est') ||
@@ -183,6 +255,7 @@ Ne mets pas de markdown.
         type: 'search_map',
         message: 'Recherche de "$query" sur la carte.',
         query: query,
+        nearby: _isNearbyPrompt(p),
       );
     }
     return const AssistantAction(
@@ -250,12 +323,31 @@ Ne mets pas de markdown.
     return t.length > 50 ? t.substring(0, 50).trim() : t;
   }
 
+  bool _isNearbyPrompt(String prompt) {
+    return RegExp(
+      r'(autour de moi|autour d.moi|près de moi|pres de moi|proche de moi|'
+      r'à proximité|a proximite|pas loin|dans le coin|(?:^|\s)ici(?:\s|$))',
+      caseSensitive: false,
+    ).hasMatch(prompt);
+  }
+
   String? _extractPlace(String prompt) {
-    final m = RegExp(r'(?:près de|pres de|autour de|a |à |sur |vers )([^,.!?]+)$',
-            caseSensitive: false)
-        .firstMatch(prompt);
+    final m = RegExp(
+      r'(?:près de|pres de|autour de|a |à |sur |vers )([^,.!?]+)$',
+      caseSensitive: false,
+    ).firstMatch(prompt);
     final raw = m?.group(1)?.trim();
     if (raw == null || raw.isEmpty) return null;
+    final lower = raw.toLowerCase();
+    if (lower == 'moi' ||
+        lower == 'ici' ||
+        lower == 'ma position' ||
+        lower == 'moi-même' ||
+        lower == 'moi meme' ||
+        lower.contains('ma position') ||
+        lower.contains('de moi')) {
+      return null;
+    }
     return raw;
   }
 }
