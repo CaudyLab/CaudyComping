@@ -7,6 +7,8 @@ import '../widgets/local_photo.dart';
 import '../widgets/profile_action.dart';
 import 'add_recipe_screen.dart';
 import 'recipe_detail_screen.dart';
+import '../services/ai_assistant_service.dart';
+import '../services/photo_service.dart';
 
 /// Recettes à cuisiner au camping, avec photos et produits nécessaires.
 class RecipesScreen extends StatefulWidget {
@@ -30,6 +32,96 @@ class _RecipesScreenState extends State<RecipesScreen> {
       context,
       MaterialPageRoute<void>(builder: (_) => AddRecipeScreen(recipe: recipe)),
     );
+  }
+
+  Future<void> _importRecipeFromPhoto() async {
+    final photoService = context.read<PhotoService>();
+    final recipesProvider = context.read<RecipesProvider>();
+    final fileNames = await photoService.pickPhotos(fromCamera: false);
+    if (fileNames.isEmpty || !mounted) return;
+
+    final recipe = await recipesProvider.create(
+      title: 'Recette importée (photo)',
+      description:
+          'Recette importée depuis une photo. Complète les ingrédients et les étapes.',
+      servings: 2,
+      durationMinutes: 20,
+      photoFiles: fileNames,
+      products: const [RecipeProductDraft(name: 'Ingrédient', quantity: '')],
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Photo importée. Complète la recette.')),
+    );
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(builder: (_) => RecipeDetailScreen(recipe: recipe)),
+    );
+  }
+
+  Future<void> _generateRecipeWithAi() async {
+    final controller = TextEditingController();
+    final prompt = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Générer une recette (IA)'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Ex: recette camping rapide pour 2 avec pâtes, thon, tomate',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Générer')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (prompt == null || prompt.trim().isEmpty || !mounted) return;
+
+    final recipesProvider = context.read<RecipesProvider>();
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    try {
+      final action = await const AiAssistantService().handle('Crée une recette: ${prompt.trim()}');
+      final ingredients = (action.recipeIngredients ?? const <String>[]);
+      final steps = (action.recipeSteps ?? const <String>[]);
+      final drafts = <RecipeProductDraft>[];
+      for (final raw in ingredients) {
+        final parts = raw.split('|');
+        final name = parts.first.trim();
+        final qty = parts.length > 1 ? parts.sublist(1).join('|').trim() : '';
+        if (name.isEmpty) continue;
+        drafts.add(RecipeProductDraft(name: name, quantity: qty));
+      }
+      final description = steps.isEmpty
+          ? "Recette créée avec l’assistant."
+          : steps.asMap().entries.map((e) => '${e.key + 1}. ${e.value}').join('\n');
+      final title = (action.recipeTitle == null || action.recipeTitle!.trim().isEmpty)
+          ? 'Recette camping'
+          : action.recipeTitle!.trim();
+      final recipe = await recipesProvider.create(
+            title: title,
+            description: description,
+            servings: 2,
+            durationMinutes: 20,
+            products: drafts,
+          );
+      if (!mounted) return;
+      Navigator.pop(context); // loading
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Recette créée : ${recipe.title}')));
+      Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => RecipeDetailScreen(recipe: recipe)));
+    } catch (_) {
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Impossible de générer la recette.')));
+    }
   }
 
   @override
@@ -98,11 +190,31 @@ class _RecipesScreenState extends State<RecipesScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'add_recipe',
-        onPressed: () => _openRecipe(),
-        icon: const Icon(Icons.restaurant_menu),
-        label: const Text('Recette'),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          FloatingActionButton.small(
+            heroTag: 'photo_recipe',
+            tooltip: 'Importer depuis une photo',
+            onPressed: _importRecipeFromPhoto,
+            child: const Icon(Icons.photo_camera_outlined),
+          ),
+          const SizedBox(height: 10),
+          FloatingActionButton.small(
+            heroTag: 'ai_recipe',
+            tooltip: 'G?n?rer avec IA',
+            onPressed: _generateRecipeWithAi,
+            child: const Icon(Icons.auto_awesome),
+          ),
+          const SizedBox(height: 10),
+          FloatingActionButton.extended(
+            heroTag: 'add_recipe',
+            onPressed: () => _openRecipe(),
+            icon: const Icon(Icons.restaurant_menu),
+            label: const Text('Recette'),
+          ),
+        ],
       ),
     );
   }
