@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../models/itinerary.dart';
 import '../providers/app_state.dart';
+import '../providers/steps_provider.dart';
 import '../utils/geo.dart';
 import '../utils/map_tiles.dart';
 import 'itinerary_detail_screen.dart';
@@ -275,6 +276,61 @@ class _LiveTracking extends StatelessWidget {
               ],
             ),
           ),
+        ),
+        const SizedBox(height: 12),
+        Builder(
+          builder: (context) {
+            final steps = context.watch<StepsProvider>();
+            final reached = steps.goalReached;
+            return Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: reached
+                      ? const Color(0xFF2E7D32).withValues(alpha: 0.15)
+                      : Theme.of(context).colorScheme.primaryContainer,
+                  child: Icon(
+                    steps.isWalking ? Icons.directions_walk : Icons.hiking,
+                    color: reached
+                        ? const Color(0xFF2E7D32)
+                        : Theme.of(context).colorScheme.onPrimaryContainer,
+                  ),
+                ),
+                title: Text(
+                  '${steps.todaySteps} pas aujourd\'hui',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  reached
+                      ? 'Bravo, vous êtes dans la bonne voie, continuez !'
+                      : steps.isWalking
+                          ? 'Marche détectée — objectif ${steps.goal} pas.'
+                          : 'Objectif ${steps.goal} pas · ${steps.remaining} restants.',
+                ),
+                trailing: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        value: steps.progress,
+                        strokeWidth: 4,
+                        backgroundColor:
+                            Theme.of(context).colorScheme.surfaceContainerHighest,
+                      ),
+                      Text(
+                        '${(steps.progress * 100).round()}%',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         ),
         const SizedBox(height: 12),
         if (position != null)

@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/accessory.dart';
+import '../models/daily_steps.dart';
 import '../models/itinerary.dart';
 import '../models/offline_region.dart';
 import '../models/recipe.dart';
@@ -24,7 +25,7 @@ class AppDatabase {
     final path = p.join(directory, 'caudy_comping.db');
     final db = await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: (database, version) async {
         await database.execute('''
           CREATE TABLE spots (
@@ -83,6 +84,7 @@ class AppDatabase {
         await _createSecondaryTables(database);
         await _createOfflineRegionsTable(database);
         await _createSettingsTable(database);
+        await _createDailyStepsTable(database);
       },
       onUpgrade: (database, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -94,6 +96,9 @@ class AppDatabase {
         }
         if (oldVersion < 4) {
           await _createSettingsTable(database);
+        }
+        if (oldVersion < 5) {
+          await _createDailyStepsTable(database);
         }
       },
     );
@@ -207,6 +212,18 @@ class AppDatabase {
       CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+  }
+
+  /// Historique quotidien du nombre de pas.
+  static Future<void> _createDailyStepsTable(Database database) async {
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS daily_steps (
+        day TEXT PRIMARY KEY,
+        steps INTEGER NOT NULL DEFAULT 0,
+        goal INTEGER NOT NULL DEFAULT 0,
+        updatedAt INTEGER NOT NULL
       )
     ''');
   }
@@ -679,5 +696,38 @@ class AppDatabase {
   Future<void> deleteProfileRow() async {
     final db = await _db;
     await db.delete('profile');
+  }
+
+  // ----------------------------------------------------------- Pas / marche
+
+  Future<DailySteps?> getDailySteps(String day) async {
+    final db = await _db;
+    final rows = await db.query(
+      'daily_steps',
+      where: 'day = ?',
+      whereArgs: [day],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return DailySteps.fromMap(rows.first);
+  }
+
+  Future<void> upsertDailySteps(DailySteps record) async {
+    final db = await _db;
+    await db.insert(
+      'daily_steps',
+      record.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<DailySteps>> getRecentDailySteps({int limit = 7}) async {
+    final db = await _db;
+    final rows = await db.query(
+      'daily_steps',
+      orderBy: 'day DESC',
+      limit: limit,
+    );
+    return rows.map(DailySteps.fromMap).toList();
   }
 }

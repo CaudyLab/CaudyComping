@@ -7,6 +7,7 @@ import 'providers/app_state.dart';
 import 'providers/auth_provider.dart';
 import 'providers/offline_maps_provider.dart';
 import 'providers/recipes_provider.dart';
+import 'providers/steps_provider.dart';
 import 'screens/splash_screen.dart';
 import 'services/location_service.dart';
 import 'services/photo_service.dart';
@@ -66,6 +67,10 @@ class CaudyApp extends StatelessWidget {
             context.read<LocationService>(),
             context.read<ItinerariesProvider>(),
           ),
+        ),
+        ChangeNotifierProvider<StepsProvider>(
+          create: (context) =>
+              StepsProvider(context.read<AppDatabase>())..load(),
         ),
         ChangeNotifierProvider<MapFocus>(create: (_) => MapFocus()),
       ],

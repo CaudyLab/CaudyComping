@@ -12,6 +12,8 @@
 	<string>Prenez des photos des beaux endroits pour les joindre à vos spots.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choisissez des photos de vos spots dans votre galerie.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Caudy Comping utilise le capteur de mouvement pour compter vos pas pendant vos randonnées.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Caudy Comping enregistre uniquement ses propres photos dans son stockage privé.</string>
 	<key>UIBackgroundModes</key>

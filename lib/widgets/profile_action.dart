@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../providers/auth_provider.dart';
+import '../providers/steps_provider.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/login_screen.dart';
 import '../services/photo_service.dart';
@@ -44,6 +45,48 @@ class ProfileAction extends StatelessWidget {
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Photo de fond réinitialisée')),
+      );
+    }
+  }
+
+  Future<void> _editStepsGoal(BuildContext context) async {
+    final steps = context.read<StepsProvider>();
+    final controller = TextEditingController(text: steps.goal.toString());
+    final value = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Objectif de pas par jour'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Nombre de pas',
+            hintText: 'Ex : 6000',
+            suffixText: 'pas',
+          ),
+          onSubmitted: (v) => Navigator.pop(dialogContext, int.tryParse(v)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, int.tryParse(controller.text)),
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || value <= 0) return;
+    await steps.setGoal(value);
+    if (context.mounted) {
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Objectif fixé à $value pas par jour.')),
       );
     }
   }
@@ -301,6 +344,16 @@ class ProfileAction extends StatelessWidget {
                     title: const Text('Météo : utiliser ma position GPS'),
                     subtitle: const Text('Mise à jour automatique selon ma position'),
                     onTap: () => _useGpsForWeather(context),
+                  ),
+                  const Divider(),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.directions_walk),
+                    title: const Text('Objectif de pas par jour'),
+                    subtitle: Text(
+                      'Objectif actuel : ${context.read<StepsProvider>().goal} pas',
+                    ),
+                    onTap: () => _editStepsGoal(context),
                   ),
                   const SizedBox(height: 12),
                   if (profile == null)

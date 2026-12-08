@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../providers/auth_provider.dart';
+import '../providers/steps_provider.dart';
 import '../services/location_service.dart';
 import '../widgets/profile_action.dart';
 import 'tracking_screen.dart';
@@ -37,7 +38,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   // Positions des widgets déplaçables
   final Map<String, Offset> _widgetPositions = {
     'weather': const Offset(20, 120),
-    'actions': const Offset(20, 320),
+    'steps': const Offset(20, 300),
+    'actions': const Offset(20, 480),
   };
 
   // Animation pour la galerie
@@ -152,6 +154,16 @@ class _DashboardScreenState extends State<DashboardScreen>
                           ),
                           onRemove: () => _removeWidget('weather'),
                           child: const _CompactWeatherWidget(),
+                        ),
+                      if (_widgetPositions.containsKey('steps'))
+                        _DraggableWidget(
+                          key: const ValueKey('steps'),
+                          initialPosition: _widgetPositions['steps']!,
+                          onPositionChanged: (pos) => setState(
+                            () => _widgetPositions['steps'] = pos,
+                          ),
+                          onRemove: () => _removeWidget('steps'),
+                          child: const _StepsWidget(),
                         ),
                       if (_widgetPositions.containsKey('actions'))
                         _DraggableWidget(
@@ -322,6 +334,13 @@ class _DashboardScreenState extends State<DashboardScreen>
         icon: Icons.cloud_outlined,
         color: const Color(0xFF0288D1),
         isAdded: _widgetPositions.containsKey('weather'),
+      ),
+      _GalleryWidgetItem(
+        id: 'steps',
+        title: 'Mes pas',
+        icon: Icons.directions_walk,
+        color: const Color(0xFF00897B),
+        isAdded: _widgetPositions.containsKey('steps'),
       ),
       _GalleryWidgetItem(
         id: 'actions',
@@ -867,6 +886,191 @@ class _DayChipCompact extends StatelessWidget {
               fontSize: 9,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ========== WIDGET PAS ==========
+class _StepsWidget extends StatefulWidget {
+  const _StepsWidget();
+
+  @override
+  State<_StepsWidget> createState() => _StepsWidgetState();
+}
+
+class _StepsWidgetState extends State<_StepsWidget> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final steps = context.watch<StepsProvider>();
+    if (steps.goalJustReached) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final provider = context.read<StepsProvider>();
+        if (!provider.goalJustReached) return;
+        provider.clearGoalJustReached();
+        _showGoalReachedMessage(context);
+      });
+    }
+  }
+
+  void _showGoalReachedMessage(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.emoji_events, color: Color(0xFF2E7D32), size: 40),
+        title: const Text('Bravo !'),
+        content: const Text(
+          'Vous êtes dans la bonne voie, continuez !\n\n'
+          'Votre objectif de pas du jour est atteint. Belle marche !',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Continuer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final steps = context.watch<StepsProvider>();
+    final goal = steps.goal;
+    final today = steps.todaySteps;
+    final progress = steps.progress;
+    final reached = steps.goalReached;
+
+    return Container(
+      width: 280,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.directions_walk,
+                size: 20,
+                color: reached ? const Color(0xFF2E7D32) : const Color(0xFF00897B),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Mes pas du jour',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const Spacer(),
+              if (steps.isWalking)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2E7D32).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'Marche',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF2E7D32),
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 6),
+              Icon(Icons.drag_handle, size: 18, color: theme.colorScheme.outline),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '$today',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF00897B),
+                  height: 1,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(
+                  '/ $goal pas',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 8,
+              backgroundColor: const Color(0xFF00897B).withValues(alpha: 0.12),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                reached ? const Color(0xFF2E7D32) : const Color(0xFF00897B),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            reached
+                ? 'Bravo, vous êtes dans la bonne voie, continuez !'
+                : steps.permissionDenied
+                    ? 'Autorisez l\'accès à l\'activité physique pour compter vos pas.'
+                    : !steps.available
+                        ? 'Compteur de pas indisponible sur cet appareil.'
+                        : 'Encore ${steps.remaining} pas pour atteindre votre objectif.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: reached
+                  ? const Color(0xFF2E7D32)
+                  : theme.colorScheme.onSurfaceVariant,
+              fontWeight: reached ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+          if (steps.permissionDenied)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => context.read<StepsProvider>().requestAccess(),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Autoriser'),
+              ),
+            ),
+          const SizedBox(height: 4),
+          Text(
+            'Enregistré automatiquement chaque jour.',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.outline,
             ),
           ),
         ],
